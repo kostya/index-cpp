@@ -115,6 +115,41 @@ The tested processor came out in 2019, but the effect of `-march=native` only st
 * [reproduce script](https://github.com/kostya/index-cpp/blob/master/experiment/run.rb)
 * [raw data](https://github.com/kostya/index-cpp/blob/master/experiment/merged.js)
 
+# Experiment2: Compare C++ compilers on index.cpp
+
+Environment:
+
+- **CPU:** Ryzen 3800X
+- **RAM:** 78 GB DDR4-3200
+- **OS:** Linux arch 7.2.7
+- **Docker:** 29.8.1
+
+* [clang++](https://clang.llvm.org): `clang version 23.1.5`
+* [g++](https://gcc.gnu.org): `g++ (GCC) 16.2.1 20260810`
+* [cppgm](https://github.com/vishvananda/cppgm): `cppgm 0.10.3 (host configuration: g++)`
+* [circle](https://github.com/seanbaxter/circle): `Circle build 240`
+
+| Compiler | Backend | Flags | Compile (s) | Run (s) | Status |
+|----------|---------|-------|-------------|---------|--------|
+| g++ | - | -O0 | 5.495 | 321.0726 | OK |
+| g++ | - | -O1 | 6.7378 | 55.5328 | OK |
+| g++ | - | -O2 | 9.7253 | 54.4196 | OK |
+| g++ | - | -O3 | 10.5856 | 52.0241 | OK |
+| clang++ | - | -O0 | 3.5856 | 340.9779 | OK |
+| clang++ | - | -O1 | 5.9826 | 56.0572 | OK |
+| clang++ | - | -O2 | 6.9327 | 53.4002 | OK |
+| clang++ | - | -O3 | 7.0661 | 51.7786 | OK |
+| cppgm | - | -O0 | 0.8386 | 276.008 | OK |
+| cppgm | - | -O1 | 1.2037 | 59.9286 | OK |
+| cppgm | - | -O2 | 1.3927 | 53.2522 | OK |
+| cppgm | - | -O3 | 1.4753 | 50.4854 | OK |
+| circle | - | -O0 | 0.8212 | 255.1383 | OK |
+| circle | - | -O1 | 2.5578 | 55.7749 | OK |
+| circle | - | -O2 | 2.5353 | 54.6463 | OK |
+| circle | - | -O3 | 2.6374 | 53.8166 | OK |
+
+![plot](https://raw.githubusercontent.com/kostya/stuff/master/index-cpp/experiment2_plot1.png)
+
 
 # Related
 
