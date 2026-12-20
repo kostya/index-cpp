@@ -1,0 +1,8 @@
+#!/bin/bash
+set -e
+
+COMPILER="${CC:-${CXX:-g++}}"
+echo "use $COMPILER"
+rm -f ./bin_index_test
+"$COMPILER" -std=c++17 -ffp-contract=off -w index.cpp -lpthread -o ./bin_index_test
+CONFIG="test.js" ./bin_index_test "$@"

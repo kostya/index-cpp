@@ -1,34 +1,24 @@
 # C++ Stress Test
 
-An amalgamated, simplified version of the [LangArena](https://github.com/kostya/LangArena)
-suite for the C++ language.
-
-LangArena is a collection of 50 real-world-inspired tasks: JSON, Base64, CSV,
-neural networks, compression, maze A*, graph algorithms, sorting, hashing,
-interpreters, parallel matmul, and more.
+A set of 250 tasks/benchmarks assembled into a single C++ file for stress-testing C++ compilers and optimizers. 100 of the tasks are taken from [LangArena](https://github.com/kostya/LangArena), and the other 150 were written with AI assistance (AI prefix). Each task is a complex, real-world-inspired problem (JSON, Base64, CSV, neural networks, compression, maze A*, graph algorithms, sorting, hashing, interpreters, parallel matmul, and much more) that exercises C++ and the STL thoroughly (excluding I/O). It has no external dependencies beyond the standard library (requires C++17), making compilation and execution simple.
 
 The file (index.cpp) serves three purposes at once:
 
-- **Compiler stress test** - a single ~350 KB translation unit exercises the
-  front end, optimizer, and back end.
-- **Runtime benchmark** - each test runs for roughly a second, so the total
-  runtime is around 52 seconds on my hardware.
-- **Correctness verifier** - every test checks its result against a checksum.
-  If any test fails, the program exits with code 1.
-
-Fully "all in": no external dependencies beyond the standard libraries (requires C++17).
-
-All parameters have been tuned for GCC 16 -O2. Timings may differ on other
-hardware.
+- **Compiler stress test** - a single ~1 MB (40K LOC) translation unit exercises the
+  front end, optimizer, and backend.
+- **Runtime benchmark** - each task tuned to run for roughly a second, so the total
+  runtime is little more than 250 seconds on my hardware. (All parameters have been tuned with `G++ 16.2 -O3`).
+- **Correctness verifier** - every task checks its result against a checksum.
+  If any fails, the program exits with code 1.
 
 ### Build and run:
 
     g++ -std=c++17 -w -O3 index.cpp -lpthread -o ./index
     ./index
 
-### Fast run, only test checksums
+### Fast profile, to test only checksums, for CI
 
-    TEST=1 ./index
+    PROFILE=fast ./index
 
 ### Source includes:
 

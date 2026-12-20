@@ -1,0 +1,3 @@
+#!/bin/bash
+g++ -O3 -std=c++17 -w index.cpp -lpthread -o ./bin_index
+./bin_index "$@"

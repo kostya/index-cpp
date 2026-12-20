@@ -4,3 +4,5 @@ index
 *.out
 .DS_Store
 *.png
+bin_*
+*.swp

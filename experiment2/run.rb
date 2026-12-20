@@ -28,7 +28,7 @@ def run_and_check(binary)
   stdout, stderr, status = result
   output = stdout + stderr
 
-  ok = status.success? && output.include?("50, 50, 0")
+  ok = status.success? && output.include?("250, 250, 0")
   runtime = parse_summary(output)
 
   [runtime || elapsed, ok]

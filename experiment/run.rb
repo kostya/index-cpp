@@ -106,7 +106,7 @@ def run_one(image, flags)
   m = summary_line.match(/Summary:\s*([\d.]+)s,\s*(\d+),\s*(\d+),\s*(\d+)/)
   return "parse summary" unless m
 
-  if m[2].to_i != m[3].to_i && m[2].to_i != 50
+  if m[2].to_i != m[3].to_i && m[2].to_i != 250
     puts "Warning errors: #{[m[2].to_i, m[3].to_i, m[4].to_i].inspect}"
     return "errors"
   end
