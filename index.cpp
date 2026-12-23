@@ -38058,9 +38058,11 @@ void RaftConsensus::run(int iteration_id) {
       } else if (msg.type == Message::AppendEntriesResp) {
         if (dst.role == Role::Leader && msg.term == dst.current_term) {
           if (msg.success) {
+            int32_t valid_match = std::min(msg.match_idx, last_log_index(dst));
             dst.match_index[msg.from] =
-                std::max(dst.match_index[msg.from], msg.match_idx);
-            dst.next_index[msg.from] = dst.match_index[msg.from] + 1;
+                std::max(dst.match_index[msg.from], valid_match);
+            dst.next_index[msg.from] = std::min(dst.match_index[msg.from] + 1,
+                                                last_log_index(dst) + 1);
 
             for (int32_t n_idx = last_log_index(dst); n_idx > dst.commit_index;
                  --n_idx) {
@@ -38103,6 +38105,9 @@ void RaftConsensus::run(int iteration_id) {
           for (int32_t peer = 0; peer < N; ++peer) {
             if (peer == i)
               continue;
+            if (node.next_index[peer] > last_log_index(node) + 1) {
+              node.next_index[peer] = last_log_index(node) + 1;
+            }
             int32_t prev_idx = node.next_index[peer] - 1;
             Message ae;
             ae.type = Message::AppendEntries;
