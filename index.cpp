@@ -23151,9 +23151,9 @@ void DelaunayTriangulation::run(int iteration_id) {
     if (v0 > v1)
       std::swap(v0, v1);
 
-    acc += static_cast<uint32_t>(v0 * 73856093) ^
-           static_cast<uint32_t>(v1 * 19349663) ^
-           static_cast<uint32_t>(v2 * 83492791);
+    acc += static_cast<uint32_t>(v0) * 73856093u ^
+           static_cast<uint32_t>(v1) * 19349663u ^
+           static_cast<uint32_t>(v2) * 83492791u;
   }
 
   result += valid_tris * 1009u + acc;
@@ -27224,7 +27224,7 @@ void GeneticAlgorithm::run(int iteration_id) {
   constexpr double kSpan = kHighBound - kLowBound;
 
   auto next_index = [&](uint32_t bound) -> uint32_t {
-    return static_cast<uint32_t>(Helper::next_int(10000000000) %
+    return static_cast<uint32_t>(Helper::next_int(1410065408) %
                                  static_cast<uint64_t>(bound));
   };
 
