@@ -20,6 +20,10 @@ The file (index.cpp) serves three purposes at once:
 
     PROFILE=fast ./index
 
+### Middle profile, around 5x faster than default slow
+
+    PROFILE=middle ./index
+
 ### Source includes:
 
 * https://github.com/DaveGamble/cJSON
