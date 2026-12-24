@@ -84,21 +84,24 @@ def run_one(image, flags)
   safe = ->(s) { s.to_s.gsub(/[^a-zA-Z0-9._-]/, '_')[0, 80] }
   error_path = "/tmp/save_#{safe[image]}_#{safe[flags]}.log"
 
-  unless status.success?
-    warn "[FAIL] #{image} #{flags}"
-    warn stderr.lines.last(10).join
-    warn stdout.lines.last(10).join
-    File.open(error_path, "w") { |f| f.puts(stdout); f.puts("="*100); f.puts(stderr) }
-    return "bad status #{status.inspect} (saved to #{error_path})"
+  save = ->(msg) do
+    File.open(error_path, "w") do |f| 
+      f.puts(msg)
+      f.puts("="*100)
+      f.puts(status.to_s)
+      f.puts("="*100)
+      f.puts(stdout)
+      f.puts("="*100)
+      f.puts(stderr)
+    end
+    "#{msg} (saved to #{error_path})"
   end
 
+  return save["fail"] unless status.success?
   version = stdout[/versionstart\n(.*?)\nversionend/m, 1].to_s.strip
 
   block = stdout[/compilestart\n(.*?)\ncompileend/m, 1]
-  unless block
-    File.open(error_path, "w") { |f| f.puts(stdout); f.puts("="*100); f.puts(stderr) }
-    return "no compilestart block (saved to #{error_path})" 
-  end
+  return save["compilestart"] unless block
 
   compile_sec = block[/real\s+(\d+)m([\d.]+)s/, 1].to_f * 60 +
                 block[/real\s+(\d+)m([\d.]+)s/, 2].to_f
@@ -108,21 +111,12 @@ def run_one(image, flags)
   strip_size = stdout[/stripsize_start\n(\d+)\nstripsize_end/m, 1]&.to_i
 
   summary_line = stdout.lines.grep(/^Summary:/).last
-  unless summary_line
-    File.open(error_path, "w") { |f| f.puts(stdout); f.puts("="*100); f.puts(stderr) }
-    return "no sumary line (saved to #{error_path})"
-  end
+  return save["sumary line"] unless summary_line
 
   m = summary_line.match(/Summary:\s*([\d.]+)s,\s*(\d+),\s*(\d+),\s*(\d+)/)
-  unless m
-    File.open(error_path, "w") { |f| f.puts(stdout); f.puts("="*100); f.puts(stderr) }
-    return "parse summary (saved to #{error_path})"
-  end
+  return save["parse summary"] unless m
 
-  if m[2].to_i != m[3].to_i && m[2].to_i != 250
-    File.open(error_path, "w") { |f| f.puts(stdout); f.puts("="*100); f.puts(stderr) }
-    return "errors (saved to #{error_path}) #{[m[2].to_i, m[3].to_i, m[4].to_i].inspect}"
-  end
+  return save["errors #{summary_line}"] unless summary_line.include?("250, 250, 0")
 
   {
     version: clean_version(version),

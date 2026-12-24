@@ -29284,43 +29284,72 @@ public:
     comp_sizes.reserve(n / 4u + 8u);
     int32_t timer = 0;
 
-    auto tarjan = [&](auto &self, uint32_t u) -> void {
-      dfn[u] = low[u] = timer++;
-      st.push_back(u);
-      on_stack[u] = 1u;
+    struct Frame {
+      uint32_t u;
+      size_t edge_idx;
+    };
+    std::vector<Frame> call_stack;
+    call_stack.reserve(n);
 
-      for (const Edge &e : adj[u]) {
-        if (e.cap < min_cap)
-          continue;
-        uint32_t v = e.to;
-        if (dfn[v] == -1) {
-          self(self, v);
-          low[u] = std::min(low[u], low[v]);
-        } else if (on_stack[v]) {
-          low[u] = std::min(low[u], dfn[v]);
-        }
-      }
+    auto tarjan = [&](uint32_t start) {
+      dfn[start] = low[start] = timer++;
+      st.push_back(start);
+      on_stack[start] = 1u;
+      call_stack.push_back({start, 0});
 
-      if (low[u] == dfn[u]) {
-        uint32_t cid = static_cast<uint32_t>(comp_sizes.size());
-        uint32_t sz = 0u;
-        while (true) {
-          uint32_t w = st.back();
-          st.pop_back();
-          on_stack[w] = 0u;
-          comp_id[w] = cid;
-          sz++;
-          if (w == u)
+      while (!call_stack.empty()) {
+        Frame &f = call_stack.back();
+        uint32_t u = f.u;
+
+        bool descended = false;
+        while (f.edge_idx < adj[u].size()) {
+          const Edge &e = adj[u][f.edge_idx++];
+          if (e.cap < min_cap)
+            continue;
+          uint32_t v = e.to;
+          if (dfn[v] == -1) {
+            dfn[v] = low[v] = timer++;
+            st.push_back(v);
+            on_stack[v] = 1u;
+            call_stack.push_back({v, 0});
+            descended = true;
             break;
+          } else if (on_stack[v]) {
+            low[u] = std::min(low[u], dfn[v]);
+          }
         }
-        comp_sizes.push_back(sz);
+
+        if (descended)
+          continue;
+
+        call_stack.pop_back();
+
+        if (low[u] == dfn[u]) {
+          uint32_t cid = static_cast<uint32_t>(comp_sizes.size());
+          uint32_t sz = 0u;
+          while (true) {
+            uint32_t w = st.back();
+            st.pop_back();
+            on_stack[w] = 0u;
+            comp_id[w] = cid;
+            sz++;
+            if (w == u)
+              break;
+          }
+          comp_sizes.push_back(sz);
+        }
+
+        if (!call_stack.empty()) {
+          uint32_t parent = call_stack.back().u;
+          low[parent] = std::min(low[parent], low[u]);
+        }
       }
     };
 
     for (uint32_t i = 0; i < n; i++) {
       uint32_t u = (i + static_cast<uint32_t>(iteration_id) * 131u) % n;
       if (dfn[u] == -1) {
-        tarjan(tarjan, u);
+        tarjan(u);
       }
     }
 
@@ -33414,13 +33443,27 @@ private:
       for (int32_t k = 0; k < node.child_count; k++) {
         int32_t cidx = node.first_child + k;
         Node child = nodes[static_cast<size_t>(cidx)];
-        double uct = child.wins / child.visits +
-                     C * std::sqrt(std::log(static_cast<double>(node.visits)) /
-                                   child.visits);
+
+        double uct;
+        if (child.visits == 0) {
+          uct = std::numeric_limits<double>::infinity();
+        } else {
+          double exploitation = child.wins / child.visits;
+          double exploration =
+              C * std::sqrt(
+                      std::log(static_cast<double>(std::max(node.visits, 1))) /
+                      child.visits);
+          uct = exploitation + exploration;
+        }
+
         if (uct > best_val) {
           best_val = uct;
           best = cidx;
         }
+      }
+
+      if (best < 0) {
+        best = node.first_child;
       }
       idx = best;
     }
@@ -39042,7 +39085,7 @@ int main(int argc, char *argv[]) {
     {"name":"AI::Graph::MaximumMatching","iterations":30,"left_size":54000,"right_size":54000,"avg_degree":58,"checksum":4060867572},
     {"name":"AI::Graph::SpreadsheetCycleDetect","iterations":760,"amount":100000,"checksum":38745408},
     {"name":"AI::Graph::SpreadsheetSort","iterations":1400,"amount":2048,"checksum":2664672256},
-    {"name":"AI::Graph::StronglyConnectedComponents","iterations":70,"num_vertices":50000,"avg_degree":36,"checksum":751699394},
+    {"name":"AI::Graph::StronglyConnectedComponents","iterations":60,"num_vertices":50000,"avg_degree":36,"checksum":1190244080},
     {"name":"AI::Graph::TSP","iterations":16,"cities":1760,"passes":20,"checksum":626373},
     {"name":"AI::Graph::TopologicalSort","iterations":200,"amount":200000,"checksum":1967288976},
     {"name":"AI::Logic::CDCLSat","iterations":9000,"vars":64,"clauses":512,"checksum":10807},
@@ -39219,7 +39262,6 @@ int main(int argc, char *argv[]) {
     {"name":"LA::Template::Parse","checksum":3193018079,"iterations":40,"count":56000},
     {"name":"LA::Template::Regex","checksum":3411727785,"iterations":22,"count":50000}
 ]
-
   )";
 
   static std::string middle_config = R"(
@@ -39298,7 +39340,7 @@ int main(int argc, char *argv[]) {
     {"name":"AI::Graph::MaximumMatching","iterations":6,"left_size":54000,"right_size":54000,"avg_degree":58,"checksum":2642189348},
     {"name":"AI::Graph::SpreadsheetCycleDetect","iterations":152,"amount":100000,"checksum":7732088},
     {"name":"AI::Graph::SpreadsheetSort","iterations":280,"amount":2048,"checksum":3968908288},
-    {"name":"AI::Graph::StronglyConnectedComponents","iterations":14,"num_vertices":50000,"avg_degree":36,"checksum":1364621312},
+    {"name":"AI::Graph::StronglyConnectedComponents","iterations":12,"num_vertices":50000,"avg_degree":36,"checksum":1461460490},
     {"name":"AI::Graph::TSP","iterations":3,"cities":1760,"passes":20,"checksum":131868},
     {"name":"AI::Graph::TopologicalSort","iterations":40,"amount":200000,"checksum":3829431632},
     {"name":"AI::Logic::CDCLSat","iterations":1800,"vars":64,"clauses":512,"checksum":2167},
@@ -39730,7 +39772,6 @@ int main(int argc, char *argv[]) {
     {"name":"LA::Template::Parse","checksum":917360148,"iterations":2,"count":10},
     {"name":"LA::Template::Regex","checksum":1554169905,"iterations":2,"count":12}
 ]
-
   )";
 
   std::string config;

@@ -73,7 +73,7 @@
     {"name":"AI::Graph::MaximumMatching","iterations":30,"left_size":54000,"right_size":54000,"avg_degree":58,"checksum":4060867572},
     {"name":"AI::Graph::SpreadsheetCycleDetect","iterations":760,"amount":100000,"checksum":38745408},
     {"name":"AI::Graph::SpreadsheetSort","iterations":1400,"amount":2048,"checksum":2664672256},
-    {"name":"AI::Graph::StronglyConnectedComponents","iterations":70,"num_vertices":50000,"avg_degree":36,"checksum":751699394},
+    {"name":"AI::Graph::StronglyConnectedComponents","iterations":60,"num_vertices":50000,"avg_degree":36,"checksum":1190244080},
     {"name":"AI::Graph::TSP","iterations":16,"cities":1760,"passes":20,"checksum":626373},
     {"name":"AI::Graph::TopologicalSort","iterations":200,"amount":200000,"checksum":1967288976},
     {"name":"AI::Logic::CDCLSat","iterations":9000,"vars":64,"clauses":512,"checksum":10807},
