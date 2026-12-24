@@ -81,17 +81,24 @@ def run_one(image, flags)
     image, 'bash', '-c', cmd
   )
 
+  safe = ->(s) { s.to_s.gsub(/[^a-zA-Z0-9._-]/, '_')[0, 80] }
+  error_path = "/tmp/save_#{safe[image]}_#{safe[flags]}.log"
+
   unless status.success?
     warn "[FAIL] #{image} #{flags}"
     warn stderr.lines.last(10).join
     warn stdout.lines.last(10).join
-    return "bad status #{status.inspect}"
+    File.open(error_path, "w") { |f| f.puts(stdout); f.puts("="*100); f.puts(stderr) }
+    return "bad status #{status.inspect} (saved to #{error_path})"
   end
 
   version = stdout[/versionstart\n(.*?)\nversionend/m, 1].to_s.strip
 
   block = stdout[/compilestart\n(.*?)\ncompileend/m, 1]
-  return "no compilestart block" unless block
+  unless block
+    File.open(error_path, "w") { |f| f.puts(stdout); f.puts("="*100); f.puts(stderr) }
+    return "no compilestart block (saved to #{error_path})" 
+  end
 
   compile_sec = block[/real\s+(\d+)m([\d.]+)s/, 1].to_f * 60 +
                 block[/real\s+(\d+)m([\d.]+)s/, 2].to_f
@@ -101,14 +108,20 @@ def run_one(image, flags)
   strip_size = stdout[/stripsize_start\n(\d+)\nstripsize_end/m, 1]&.to_i
 
   summary_line = stdout.lines.grep(/^Summary:/).last
-  return "no sumary line" unless summary_line
+  unless summary_line
+    File.open(error_path, "w") { |f| f.puts(stdout); f.puts("="*100); f.puts(stderr) }
+    return "no sumary line (saved to #{error_path})"
+  end
 
   m = summary_line.match(/Summary:\s*([\d.]+)s,\s*(\d+),\s*(\d+),\s*(\d+)/)
-  return "parse summary" unless m
+  unless m
+    File.open(error_path, "w") { |f| f.puts(stdout); f.puts("="*100); f.puts(stderr) }
+    return "parse summary (saved to #{error_path})"
+  end
 
   if m[2].to_i != m[3].to_i && m[2].to_i != 250
-    puts "Warning errors: #{[m[2].to_i, m[3].to_i, m[4].to_i].inspect}"
-    return "errors"
+    File.open(error_path, "w") { |f| f.puts(stdout); f.puts("="*100); f.puts(stderr) }
+    return "errors (saved to #{error_path}) #{[m[2].to_i, m[3].to_i, m[4].to_i].inspect}"
   end
 
   {
@@ -135,7 +148,7 @@ if ARGV[0] == "1"
 end
 
 envs.each_with_index do |(image, date, flags), index|
-  print "[#{index + 1} from #{envs.size}] #{image}: #{flags} ... "
+  print "#{Time.now} [#{index + 1} from #{envs.size}] #{image}: #{flags} ... "
   res = run_one(image, flags)
   if res.is_a?(String)
     puts "[ERROR] (#{res})"
