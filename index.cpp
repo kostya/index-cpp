@@ -25,8 +25,8 @@
 // # C++ Stress Test (https://github.com/kostya/index-cpp)
 
 // A set of 303 tasks/benchmarks assembled into a single C++ file for
-// stress-testing C++ compilers and optimizers. 100 of the tasks are taken from
-// [LangArena](https://github.com/kostya/LangArena), and the other 203 were
+// stress-testing C++ compilers and optimizers. 104 of the tasks are taken from
+// [LangArena](https://github.com/kostya/LangArena), and the other 199 were
 // written with AI assistance (mostly in Core prefix). Each task is a complex,
 // real-world-inspired problem (JSON, Base64, CSV, neural networks, compression,
 // maze A*, graph algorithms, sorting, hashing, interpreters, parallel matmul,
