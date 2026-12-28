@@ -9,14 +9,12 @@ MATRIX = [
     command: ["g++"],
     flags: %w[-O0 -O1 -O2 -O3]
   },
-
   {
     name: "clang++",
     command: ["clang++"],
     flags: %w[-O0 -O1 -O2 -O3],
     backend: "LLVM"
   },
-
   {
     name: "cppgm",
     command: ["cppgm"],
@@ -24,21 +22,18 @@ MATRIX = [
     linker: "clang++",
     backend: "GM"
   },
-
   {
     name: "circle",
     command: ["circle"],
-    flags: %w[-O0 -O3]
+    flags: %w[-O0 -O3] # O2,O1 equal O3
   },
-
   {
     name: "ftlc",
     command: ["ftlc"],
-    flags: %w[-O0 -O3]
+    flags: %w[-O0 -O3] # O2,O1 equal O3
   },
 ]
 TESTS_NUMBER = 303
-
 
 def measure
   start = Process.clock_gettime(Process::CLOCK_MONOTONIC)
@@ -58,15 +53,28 @@ def parse_errors(output)
 end
 
 def parse_tests(output)
+  # Matches both:
   # [298/303/0] LA::Maze::Generator: OK in 0.003s
-  re = /^\[(\d+)\/(\d+)\/(\d+)\]\s+(.+?):\s+(\w+)\s+in\s+([\d.]+)s\s*$/
-  tests = {}
+  # [313/350/0] New5::Core::Games::MarchingSquares: ERR[actual=0, expected=1] in 0.001s
+  re = /^\[(\d+)\/(\d+)\/(\d+)\]\s+(.+?):\s+(OK|ERR(?:\[[^\]]*\])?)\s+in\s+([\d.]+)s\s*$/
+  ok_tests = {}
+  failed_names = []
+
   output.each_line do |line|
     m = line.match(re)
     next unless m
-    tests[m[4].strip] = m[6].to_f
+    test_name = m[4].strip
+    status_token = m[5]
+    sec = m[6].to_f
+
+    if status_token == "OK"
+      ok_tests[test_name] = sec
+    else
+      failed_names << test_name
+    end
   end
-  tests
+
+  [ok_tests, failed_names]
 end
 
 def geomean_ratio(times, best_times)
@@ -89,7 +97,7 @@ end
 
 def run_and_check(binary)
   unless File.executable?(binary)
-    return [nil, false, "", {}]
+    return [nil, false, "", {}, []]
   end
 
   elapsed, result = measure do
@@ -101,20 +109,27 @@ def run_and_check(binary)
 
   ok = status.success? && output.include?("#{TESTS_NUMBER}, #{TESTS_NUMBER}, 0")
   runtime = parse_summary(output)
-  tests = parse_tests(output)
+  ok_tests, failed_names = parse_tests(output)
 
-  [runtime || elapsed, ok, output, tests]
+  [runtime || elapsed, ok, output, ok_tests, failed_names]
 end
 
-def compile_and_run(name, backend, flags, command, binary)
+def compile_and_run(name, backend, flags, command, binary, linker_cmd = nil, obj_file = nil)
   flag_label = flags.empty? ? "(default)" : flags.join(" ")
 
   printf "%-10s %-6s %-20s ... ", name, backend, flag_label
 
   FileUtils.rm_f(binary)
+  FileUtils.rm_f(obj_file) if obj_file
 
   compile_time, result = measure do
-    Open3.capture3(*command)
+    res = Open3.capture3(*command)
+    if res[2].success? && linker_cmd && obj_file && File.exist?(obj_file)
+      link_res = Open3.capture3(*linker_cmd)
+      [res[0] + link_res[0], res[1] + link_res[1], link_res[2]]
+    else
+      res
+    end
   end
 
   stdout, stderr, status = result
@@ -125,17 +140,17 @@ def compile_and_run(name, backend, flags, command, binary)
     error = (stderr + stdout).strip
     puts "  #{error.lines.last(5).join}" unless error.empty?
 
-    return [name, backend, flag_label, compile_time, nil, "COMPILE ERR", {}]
+    return [name, backend, flag_label, compile_time, nil, "COMPILE ERR", {}, []]
   end
 
-  runtime, ok, output, tests = run_and_check(binary)
+  runtime, ok, output, ok_tests, failed_names = run_and_check(binary)
   status_label = if ok
     "OK"
   else
-    errors = parse_errors(output)
-    errors ? "ERR[#{errors}/#{TESTS_NUMBER}]" : "ERR"
+    errors = parse_errors(output) || failed_names.size
+    errors > 0 ? "ERR[#{errors}/#{TESTS_NUMBER}]" : "ERR"
   end
-  puts "#{status_label} compile=#{compile_time.round(4)}s run=#{runtime&.round(4)}s"
+  puts "#{status_label} compile=#{compile_time.round(4)}s run=#{runtime&.round(4)}s (passed=#{ok_tests.size})"
 
   [
     name,
@@ -144,26 +159,30 @@ def compile_and_run(name, backend, flags, command, binary)
     compile_time,
     runtime,
     status_label,
-    tests
+    ok_tests,
+    failed_names
   ]
 rescue StandardError => e
   puts "ERROR: #{e.message}"
-  [name, backend, flag_label, nil, nil, "ERROR", {}]
+  [name, backend, flag_label, nil, nil, "ERROR", {}, []]
 ensure
   FileUtils.rm_f(binary)
+  FileUtils.rm_f(obj_file) if obj_file
 end
 
-def c_run(name, command_prefix, flags, backend = "-")
-  binary = "./bin_index_#{name}_#{flags.join('_').gsub(/[^a-zA-Z0-9]/, '_')}"
+def c_run(name, command_prefix, flags, backend = "-", linker = nil)
+  safe_suffix = "#{name}_#{flags.join('_').gsub(/[^a-zA-Z0-9]/, '_')}"
+  binary = "./bin_index_#{safe_suffix}"
 
-  command = command_prefix + flags + [
-    "-std=c++17", "-w",
-    SOURCE,
-    *LIBS,
-    "-o", binary
-  ]
-
-  compile_and_run(name, backend, flags, command, binary)
+  if linker
+    obj_file = "./obj_index_#{safe_suffix}.o"
+    command = command_prefix + flags + ["-std=c++17", "-w", "-c", SOURCE, "-o", obj_file]
+    linker_cmd = [linker, obj_file, *LIBS, "-o", binary]
+    compile_and_run(name, backend, flags, command, binary, linker_cmd, obj_file)
+  else
+    command = command_prefix + flags + ["-std=c++17", "-w", SOURCE, *LIBS, "-o", binary]
+    compile_and_run(name, backend, flags, command, binary)
+  end
 end
 
 results = []
@@ -171,7 +190,6 @@ results = []
 MATRIX.each do |compiler|
   name = compiler[:name]
   command = compiler[:command]
-
   flags_list = compiler[:flags]
 
   flags_list.each do |flag|
@@ -180,7 +198,8 @@ MATRIX.each do |compiler|
       name,
       command,
       flags,
-      compiler[:backend] || "-"
+      compiler[:backend] || "-",
+      compiler[:linker]
     )
   end
 
@@ -188,20 +207,25 @@ MATRIX.each do |compiler|
 end
 
 best = results
-  .select { |r| r[5] == "OK" && r[4] }
+  .select { |r| r[5] == "OK" && r[4] && !r[6].empty? }
   .min_by { |r| r[4] }
+
+best ||= results
+  .select { |r| r[4] && !r[6].empty? }
+  .max_by { |r| [r[6].size, -r[4]] }
 
 best_times = best ? best[6] : {}
 
 puts "| Compiler | Backend | Flags | Compile (s) | Run (s) | Geomean | Mean | Correctness |"
-puts "|----------|---------|-------|-------------|---------|---------|------|--------|"
+puts "|----------|---------|-------|-------------|---------|---------|------|-------------|"
 
-results.each do |name, backend, flags, compile_time, runtime, status, tests|
+results.each do |name, backend, flags, compile_time, runtime, status, ok_tests, _failed|
   ct = compile_time ? compile_time.round(4) : ""
   rt = runtime ? runtime.round(4) : ""
 
-  geo  = (status == "OK" && tests && !best_times.empty?) ? geomean_ratio(tests, best_times) : nil
-  mean = (status == "OK" && tests && !best_times.empty?) ? mean_ratio(tests, best_times) : nil
+  has_valid_tests = ok_tests && !ok_tests.empty? && !best_times.empty?
+  geo  = has_valid_tests ? geomean_ratio(ok_tests, best_times) : nil
+  mean = has_valid_tests ? mean_ratio(ok_tests, best_times) : nil
 
   geo_s  = geo  ? format("×%.3f", geo)  : ""
   mean_s = mean ? format("×%.3f", mean) : ""
@@ -209,12 +233,21 @@ results.each do |name, backend, flags, compile_time, runtime, status, tests|
   puts "| #{name} | #{backend} | #{flags} | #{ct} | #{rt} | #{geo_s} | #{mean_s} | #{status} |"
 end
 
+any_failures = results.any? { |r| !r[7].empty? }
+if any_failures
+  puts "\n### Failed Tests Breakdown"
+  results.each do |name, _backend, flags, _ct, _rt, status, _ok, failed_names|
+    next if failed_names.empty?
+    puts "- **#{name} #{flags}** (#{status}): #{failed_names.join(', ')}"
+  end
+end
+
 puts
 puts "Total configurations: #{results.size}"
-puts "Successful: #{results.count { |r| r[5] == 'OK' }}"
-puts "Failed: #{results.count { |r| r[5] != 'OK' }}"
+puts "Fully OK: #{results.count { |r| r[5] == 'OK' }}"
+puts "With ERR / Compile Fail: #{results.count { |r| r[5] != 'OK' }}"
 
 if best
   puts
-  puts "Best: #{best[0]} #{best[1]} #{best[2]} (run=#{best[4].round(4)}s)"
+  puts "Baseline (×1.000): #{best[0]} #{best[1]} #{best[2]} (run=#{best[4].round(4)}s, passed=#{best[6].size}/#{TESTS_NUMBER})"
 end

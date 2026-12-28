@@ -1,10 +1,10 @@
 # C++ Stress Test
 
-A set of 303 tasks/benchmarks assembled into a single C++ file for stress-testing C++ compilers and optimizers. 104 of the tasks are taken from [LangArena](https://github.com/kostya/LangArena), and the other 199 were written with AI assistance (mostly in Core prefix). Each task is a complex, real-world-inspired problem (JSON, Base64, CSV, neural networks, compression, maze A*, graph algorithms, sorting, hashing, interpreters, parallel matmul, and much more) that exercises C++ and the STL thoroughly (excluding I/O). It has no external dependencies beyond the standard library (requires C++17), making compilation and execution simple.
+A set of 350 tasks/benchmarks assembled into a single C++ file for stress-testing C++ compilers and optimizers. 104 of the tasks are taken from [LangArena](https://github.com/kostya/LangArena), and the other 246 were written with AI assistance (mostly in Core prefix). Each task is a complex, real-world-inspired problem (JSON, Base64, CSV, neural networks, compression, maze A*, graph algorithms, sorting, hashing, interpreters, parallel matmul, and much more) that exercises C++ and the STL thoroughly (excluding I/O). It has no external dependencies beyond the standard library (requires C++17), making compilation and execution simple.
 
 The file (index.cpp) serves three purposes at once:
 
-- **Compiler stress test** - a single ~1.5 MB (54K LOC) translation unit exercises the
+- **Compiler stress test** - a single ~1.9 MB (66K LOC) translation unit exercises the
   front end, optimizer, and backend.
 - **Runtime benchmark** - each task tuned to run for roughly a second, so the total
   runtime is little more than 303 seconds on my hardware. (All parameters have been tuned with `G++ 16.2 -O3`).
@@ -37,7 +37,7 @@ The file (index.cpp) serves three purposes at once:
 
 ### MIT License
 
-# Experiment: G++ and Clang++ performance over 10 years.
+# Experiment: G++ and Clang++ performance over 10 years [results outdated].
 
 I measured runtime, compilation time, compilation RSS and binary size for `index.cpp` across G++ 7–16 and Clang++ 7–23, using the flags `-O0`, `-O1`, `-O2`, `-O3`, `-Os`, `-Oz`, and `-O3 -march=native`. Experiment date: 2026-10-30.
 

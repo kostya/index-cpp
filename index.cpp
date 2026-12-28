@@ -24,9 +24,9 @@
 // ------------------------------------------------------------------------------------------------
 // # C++ Stress Test (https://github.com/kostya/index-cpp)
 
-// A set of 303 tasks/benchmarks assembled into a single C++ file for
+// A set of 350 tasks/benchmarks assembled into a single C++ file for
 // stress-testing C++ compilers and optimizers. 104 of the tasks are taken from
-// [LangArena](https://github.com/kostya/LangArena), and the other 199 were
+// [LangArena](https://github.com/kostya/LangArena), and the other 246 were
 // written with AI assistance (mostly in Core prefix). Each task is a complex,
 // real-world-inspired problem (JSON, Base64, CSV, neural networks, compression,
 // maze A*, graph algorithms, sorting, hashing, interpreters, parallel matmul,
@@ -36,7 +36,7 @@
 
 // The file (index.cpp) serves three purposes at once:
 
-// - **Compiler stress test** - a single ~1.5 MB (54K LOC) translation unit
+// - **Compiler stress test** - a single ~1.9 MB (66K LOC) translation unit
 // exercises the
 //   front end, optimizer, and backend.
 // - **Runtime benchmark** - each task tuned to run for roughly a second, so the
@@ -73,9 +73,11 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <bitset>
 #include <chrono>
 #include <climits>
 #include <cmath>
+#include <condition_variable>
 #include <cstdint>
 #include <cstring>
 #include <fstream>
@@ -90,6 +92,7 @@
 #include <optional>
 #include <queue>
 #include <set>
+#include <shared_mutex>
 #include <stack>
 #include <thread>
 #include <unordered_map>
@@ -97,60 +100,7 @@
 #include <utility>
 #include <variant>
 
-class Helper {
-public:
-  static void reset();
-  static int32_t next_int(int32_t max);
-  static int32_t next_int(int32_t from, int32_t to);
-  static double next_float(double max = 1.0);
-  static uint32_t checksum(const std::string &v);
-  static uint32_t checksum(const std::vector<uint8_t> &v);
-  static uint32_t checksum_f64(double v);
-  static uint32_t checksum_relaxed_f64(double v);
-  static int64_t config_i64(const std::string &class_name,
-                            const std::string &field_name);
-  static std::string config_s(const std::string &class_name,
-                              const std::string &field_name);
-
-private:
-  static const int64_t IM = 139968;
-  static const int64_t IA = 3877;
-  static const int64_t IC = 29573;
-
-  static int64_t last;
-};
-
-void load_config(const std::string &filename);
-bool config_has(const std::string &key);
-std::vector<std::string> config_keys();
-int64_t config_i64(const std::string &key, const std::string &field);
-std::string config_s(const std::string &key, const std::string &field);
-
-double custom_round(double value, int32_t precision);
-std::string to_lower(const std::string &str);
-
-class Benchmark {
-public:
-  virtual ~Benchmark() = default;
-  virtual void run(int) = 0;
-  virtual uint32_t checksum() = 0;
-
-  virtual void prepare() {}
-  virtual std::string name() const = 0;
-
-  int64_t warmup_iterations();
-
-  virtual void warmup();
-  void run_all();
-
-  int64_t config_val(const std::string &field_name) const {
-    return Helper::config_i64(this->name(), field_name);
-  }
-  int64_t iterations() const { return config_val("iterations"); }
-  int64_t expected_checksum() const { return config_val("checksum"); }
-
-  static void all(const std::string &single_bench);
-};
+// INCLUDED SOURCES ENDED at line 5545
 
 // https://github.com/DaveGamble/cJSON/blob/master/cJSON.h
 // ------------------------------------------------------------------------------------------
@@ -2183,4021 +2133,6 @@ REMIMU_FUNC_VISIBILITY void print_regex_tokens(RegexToken *tokens) {
 
 #endif // INCLUDE_REMIMU
 // ------------------------------------------------------------------------------------------
-
-class Base64Encode : public Benchmark {
-private:
-  std::string str;
-  std::string str2;
-  uint32_t result_val;
-
-  static size_t encode_size(size_t size) {
-    return (size_t)(size * 4 / 3.0) + 6;
-  }
-
-  static size_t b64_encode(char *dst, const char *src, size_t src_size);
-  std::string base64_encode_simple(const std::string &input);
-
-public:
-  Base64Encode();
-
-  std::string name() const override;
-  void run(int) override;
-  uint32_t checksum() override;
-};
-
-class Base64Decode : public Benchmark {
-private:
-  std::string str2;
-  std::string str3;
-  uint32_t result_val;
-
-  static size_t decode_size(size_t size) {
-    return (size_t)(size * 3 / 4.0) + 6;
-  }
-
-  static size_t encode_size(size_t size) {
-    return (size_t)(size * 4 / 3.0) + 6;
-  }
-
-  static size_t b64_decode(char *dst, const char *src, size_t src_size);
-  std::string base64_decode_simple(const std::string &input);
-
-public:
-  Base64Decode();
-
-  std::string name() const override;
-  void run(int) override;
-  uint32_t checksum() override;
-};
-
-class BinarytreesObj : public Benchmark {
-private:
-  struct TreeNode {
-    std::unique_ptr<TreeNode> left;
-    std::unique_ptr<TreeNode> right;
-    int32_t item;
-
-    TreeNode(int32_t item, int depth = 0);
-
-    uint32_t sum() const {
-      uint32_t total = static_cast<uint32_t>(item) + 1;
-      if (left)
-        total += left->sum();
-      if (right)
-        total += right->sum();
-      return total;
-    }
-  };
-
-  int64_t n;
-  uint32_t result_val;
-
-public:
-  BinarytreesObj();
-
-  std::string name() const override;
-  void run(int) override;
-  uint32_t checksum() override;
-};
-
-class BinarytreesArena : public Benchmark {
-private:
-  struct TreeNode {
-    int32_t item;
-    int32_t left;
-    int32_t right;
-
-    TreeNode(int32_t item) : item(item), left(-1), right(-1) {}
-  };
-
-  std::vector<TreeNode> arena;
-  int64_t n;
-  uint32_t result_val;
-
-  int32_t build_tree(int32_t item, int32_t depth);
-  uint32_t sum(int32_t idx) const;
-
-public:
-  BinarytreesArena();
-
-  std::string name() const override;
-  void run(int) override;
-  uint32_t checksum() override;
-};
-
-class BrainfuckArray : public Benchmark {
-private:
-  class Tape {
-  private:
-    std::vector<uint8_t> tape;
-    size_t pos;
-
-  public:
-    Tape() : tape(30000, 0), pos(0) {}
-
-    uint8_t get() const { return tape[pos]; }
-    void inc() { tape[pos]++; }
-    void dec() { tape[pos]--; }
-    void advance() {
-      pos++;
-      if (pos >= tape.size()) {
-        tape.push_back(0);
-      }
-    }
-    void devance() {
-      if (pos > 0)
-        pos--;
-    }
-  };
-
-  class Program {
-  private:
-    std::vector<uint8_t> commands;
-    std::vector<size_t> jumps;
-
-  public:
-    Program(const std::string &text);
-    int64_t run();
-  };
-
-  std::string program_text;
-  std::string warmup_text;
-  uint32_t result_val;
-
-  int64_t _run(const std::string &text);
-
-public:
-  BrainfuckArray();
-
-  std::string name() const override;
-  void warmup() override;
-  void run(int) override;
-  uint32_t checksum() override;
-};
-
-class BrainfuckRecursion : public Benchmark {
-private:
-  struct OpInc {};
-  struct OpDec {};
-  struct OpAdvance {};
-  struct OpDevance {};
-  struct OpPrint {};
-  struct OpLoop;
-
-  using Op = std::variant<OpInc, OpDec, OpAdvance, OpDevance, OpPrint, OpLoop>;
-
-  struct OpLoop {
-    std::vector<Op> ops;
-  };
-
-  class Tape {
-  private:
-    std::vector<uint8_t> tape;
-    size_t pos = 0;
-
-  public:
-    Tape() : tape(30000, 0) {}
-
-    uint8_t get() const { return tape[pos]; }
-    void inc() { tape[pos]++; }
-    void dec() { tape[pos]--; }
-    void advance() {
-      pos++;
-      if (pos >= tape.size()) {
-        tape.push_back(0);
-      }
-    }
-    void devance() {
-      if (pos > 0) {
-        pos--;
-      }
-    }
-  };
-
-  class Program {
-  private:
-    std::vector<Op> ops;
-
-    std::vector<Op> parse(std::string::const_iterator &it,
-                          const std::string::const_iterator &end);
-
-    struct Visitor {
-      Tape &tape;
-      int64_t &result;
-
-      void operator()(const OpInc &) const { tape.inc(); }
-      void operator()(const OpDec &) const { tape.dec(); }
-      void operator()(const OpAdvance &) const { tape.advance(); }
-      void operator()(const OpDevance &) const { tape.devance(); }
-      void operator()(const OpPrint &) const {
-        result = (result << 2) + tape.get();
-      }
-      void operator()(const OpLoop &loop) const {
-        while (tape.get() != 0) {
-          for (const auto &op : loop.ops) {
-            std::visit(*this, op);
-          }
-        }
-      }
-    };
-
-  public:
-    explicit Program(const std::string &code);
-    int64_t run();
-  };
-
-  std::string text;
-  uint32_t result_val;
-
-public:
-  BrainfuckRecursion();
-
-  std::string name() const override;
-  void warmup() override;
-  void run(int) override;
-  uint32_t checksum() override;
-};
-
-class BufferHashBenchmark : public Benchmark {
-protected:
-  std::vector<uint8_t> data;
-  int64_t size_val;
-  uint32_t result_val;
-
-  BufferHashBenchmark();
-
-public:
-  virtual uint32_t test() = 0;
-
-  void prepare() override;
-  void run(int) override;
-  uint32_t checksum() override;
-};
-
-class BufferHashSHA256 : public BufferHashBenchmark {
-private:
-  struct SimpleSHA256 {
-    static std::vector<uint8_t> digest(const std::vector<uint8_t> &data);
-  };
-
-public:
-  BufferHashSHA256() = default;
-
-  std::string name() const override;
-  uint32_t test() override;
-};
-
-class BufferHashCRC32 : public BufferHashBenchmark {
-private:
-  uint32_t crc32(const std::vector<uint8_t> &data);
-
-public:
-  BufferHashCRC32() = default;
-
-  std::string name() const override;
-  uint32_t test() override;
-};
-
-class CacheSimulation : public Benchmark {
-private:
-  template <typename K, typename V> class LRUCache {
-  private:
-    struct Node {
-      K key;
-      V value;
-      Node *prev;
-      Node *next;
-
-      Node(const K &k, const V &v);
-    };
-
-    int capacity_;
-    std::unordered_map<K, Node *> cache_;
-    Node *head_;
-    Node *tail_;
-    int size_;
-
-    void move_to_front(Node *node);
-    void add_to_front(Node *node);
-    void remove_oldest();
-
-  public:
-    LRUCache(int capacity);
-    ~LRUCache();
-
-    std::optional<V> get(const K &key);
-    void put(const K &key, const V &value);
-    int size() const { return size_; }
-  };
-
-  uint32_t result_val;
-  int values_size;
-  LRUCache<std::string, std::string> cache;
-  int hits;
-  int misses;
-
-public:
-  CacheSimulation();
-
-  std::string name() const override;
-  void run(int) override;
-  uint32_t checksum() override;
-};
-
-class CalculatorAst : public Benchmark {
-public:
-  struct Number {
-    int64_t value;
-    Number(int64_t v) : value(v) {}
-  };
-
-  struct Variable {
-    std::string name;
-    Variable(const std::string &n) : name(n) {}
-  };
-
-  struct BinaryOp;
-  struct Assignment;
-
-  struct Node {
-    std::variant<Number, Variable, std::unique_ptr<BinaryOp>,
-                 std::unique_ptr<Assignment>>
-        data;
-
-    Node(Number n) : data(std::move(n)) {}
-    Node(Variable v) : data(std::move(v)) {}
-    Node(std::unique_ptr<BinaryOp> b) : data(std::move(b)) {}
-    Node(std::unique_ptr<Assignment> a) : data(std::move(a)) {}
-
-    Node(const Node &) = delete;
-    Node &operator=(const Node &) = delete;
-    Node(Node &&) = default;
-    Node &operator=(Node &&) = default;
-  };
-
-  struct BinaryOp {
-    char op;
-    Node left;
-    Node right;
-
-    BinaryOp(char o, Node l, Node r)
-        : op(o), left(std::move(l)), right(std::move(r)) {}
-  };
-
-  struct Assignment {
-    std::string var;
-    Node expr;
-
-    Assignment(const std::string &v, Node e) : var(v), expr(std::move(e)) {}
-  };
-
-private:
-  class Parser {
-  private:
-    static constexpr char CHAR_EOF = '\0';
-    static constexpr char CHAR_PLUS = '+';
-    static constexpr char CHAR_MINUS = '-';
-    static constexpr char CHAR_STAR = '*';
-    static constexpr char CHAR_SLASH = '/';
-    static constexpr char CHAR_PERCENT = '%';
-    static constexpr char CHAR_LPAREN = '(';
-    static constexpr char CHAR_RPAREN = ')';
-    static constexpr char CHAR_EQUALS = '=';
-    static constexpr char CHAR_ZERO = '0';
-    static constexpr char CHAR_NINE = '9';
-    static constexpr char CHAR_A_LOWER = 'a';
-    static constexpr char CHAR_Z_LOWER = 'z';
-    static constexpr char CHAR_A_UPPER = 'A';
-    static constexpr char CHAR_Z_UPPER = 'Z';
-    static constexpr char CHAR_SPACE = ' ';
-    static constexpr char CHAR_TAB = '\t';
-    static constexpr char CHAR_NEWLINE = '\n';
-    static constexpr char CHAR_CR = '\r';
-
-    const std::string &input;
-    size_t pos;
-    size_t len;
-    char current_char;
-    std::vector<Node> expressions;
-
-    void advance();
-    void skip_whitespace();
-    Node parse_number();
-    Node parse_variable();
-    Node parse_factor();
-    Node parse_term();
-    Node parse_expression();
-
-    bool is_digit(char c) const { return c >= CHAR_ZERO && c <= CHAR_NINE; }
-
-    bool is_letter(char c) const {
-      return (c >= CHAR_A_LOWER && c <= CHAR_Z_LOWER) ||
-             (c >= CHAR_A_UPPER && c <= CHAR_Z_UPPER);
-    }
-
-    bool is_whitespace(char c) const {
-      return c == CHAR_SPACE || c == CHAR_TAB || c == CHAR_NEWLINE ||
-             c == CHAR_CR;
-    }
-
-  public:
-    Parser(const std::string &input_str);
-    std::vector<Node> parse();
-  };
-
-  uint32_t result_val;
-  std::string text;
-
-  std::string generate_random_program(int64_t n = 1000);
-
-public:
-  int64_t n;
-  CalculatorAst();
-
-  std::string name() const override;
-  std::vector<Node> expressions;
-
-  void prepare() override;
-  void run(int) override;
-  uint32_t checksum() override;
-
-  std::vector<Node> take_ast() { return std::move(expressions); }
-};
-
-class CalculatorInterpreter : public Benchmark {
-private:
-  class Interpreter {
-  private:
-    std::unordered_map<std::string, int64_t> variables;
-
-    static int64_t simple_div(int64_t a, int64_t b);
-    static int64_t simple_mod(int64_t a, int64_t b);
-
-    struct Evaluator {
-      std::unordered_map<std::string, int64_t> &variables;
-
-      Evaluator(std::unordered_map<std::string, int64_t> &vars)
-          : variables(vars) {}
-
-      int64_t operator()(const CalculatorAst::Number &n) const;
-      int64_t operator()(const CalculatorAst::Variable &v) const;
-      int64_t
-      operator()(const std::unique_ptr<CalculatorAst::BinaryOp> &binop) const;
-      int64_t operator()(
-          const std::unique_ptr<CalculatorAst::Assignment> &assign) const;
-    };
-
-  public:
-    int64_t run(const std::vector<CalculatorAst::Node> &expressions);
-    void clear() { variables.clear(); }
-  };
-
-  int64_t n;
-  uint32_t result_val;
-  std::vector<CalculatorAst::Node> ast;
-
-public:
-  CalculatorInterpreter();
-
-  std::string name() const override;
-  void prepare() override;
-  void run(int) override;
-  uint32_t checksum() override;
-};
-
-std::vector<uint8_t> generate_test_data(int64_t size);
-
-class BWTEncode : public Benchmark {
-public:
-  struct BWTResult {
-    std::vector<uint8_t> transformed;
-    int32_t original_idx;
-
-    BWTResult(std::vector<uint8_t> t, int32_t idx)
-        : transformed(std::move(t)), original_idx(idx) {}
-  };
-
-private:
-  BWTResult bwt_transform(const std::vector<uint8_t> &input);
-
-public:
-  int64_t size_val;
-  std::vector<uint8_t> test_data;
-  BWTResult bwt_result;
-  uint32_t result_val;
-
-  BWTEncode();
-
-  std::string name() const override;
-  void prepare() override;
-  void run(int) override;
-  uint32_t checksum() override;
-};
-
-class BWTDecode : public Benchmark {
-private:
-  std::vector<uint8_t> bwt_inverse(const BWTEncode::BWTResult &bwt_result);
-
-public:
-  int64_t size_val;
-  std::vector<uint8_t> test_data;
-  std::vector<uint8_t> inverted;
-  BWTEncode::BWTResult bwt_result;
-  uint32_t result_val;
-
-  BWTDecode();
-
-  std::string name() const override;
-  void prepare() override;
-  void run(int) override;
-  uint32_t checksum() override;
-};
-
-class HuffEncode : public Benchmark {
-public:
-  class HuffmanNode {
-  public:
-    int32_t frequency;
-    uint8_t byte_val;
-    bool is_leaf;
-    std::shared_ptr<HuffmanNode> left;
-    std::shared_ptr<HuffmanNode> right;
-
-    HuffmanNode(int32_t freq, uint8_t byte = 0, bool leaf = true)
-        : frequency(freq), byte_val(byte), is_leaf(leaf) {}
-  };
-
-  struct HuffmanCodes {
-    std::vector<int32_t> code_lengths;
-    std::vector<int32_t> codes;
-
-    HuffmanCodes() : code_lengths(256, 0), codes(256, 0) {}
-  };
-
-  struct EncodedResult {
-    std::vector<uint8_t> data;
-    int32_t bit_count;
-    std::vector<int32_t> frequencies;
-
-    EncodedResult(std::vector<uint8_t> d, int32_t bc, std::vector<int32_t> f)
-        : data(std::move(d)), bit_count(bc), frequencies(std::move(f)) {}
-  };
-
-  static std::shared_ptr<HuffmanNode>
-  build_huffman_tree(const std::vector<int32_t> &frequencies);
-  void build_huffman_codes(const std::shared_ptr<HuffmanNode> &node,
-                           int32_t code, int32_t length, HuffmanCodes &codes);
-  EncodedResult huffman_encode(const std::vector<uint8_t> &data,
-                               const HuffmanCodes &codes,
-                               const std::vector<int32_t> &frequencies);
-
-public:
-  int64_t size_val;
-  std::vector<uint8_t> test_data;
-  EncodedResult encoded;
-  uint32_t result_val;
-
-  HuffEncode();
-
-  std::string name() const override;
-  void prepare() override;
-  void run(int) override;
-  uint32_t checksum() override;
-};
-
-class HuffDecode : public Benchmark {
-private:
-  std::vector<uint8_t>
-  huffman_decode(const std::vector<uint8_t> &encoded,
-                 const std::shared_ptr<HuffEncode::HuffmanNode> &root,
-                 int32_t bit_count);
-
-public:
-  int64_t size_val;
-  std::vector<uint8_t> test_data;
-  std::vector<uint8_t> decoded;
-  HuffEncode::EncodedResult encoded;
-  uint32_t result_val;
-
-  HuffDecode();
-
-  std::string name() const override;
-  void prepare() override;
-  void run(int) override;
-  uint32_t checksum() override;
-};
-
-class ArithEncode : public Benchmark {
-public:
-  struct ArithEncodedResult {
-    std::vector<uint8_t> data;
-    int32_t bit_count;
-    std::vector<int32_t> frequencies;
-
-    ArithEncodedResult() : bit_count(0) {}
-    ArithEncodedResult(std::vector<uint8_t> d, int32_t bc,
-                       std::vector<int32_t> f)
-        : data(std::move(d)), bit_count(bc), frequencies(std::move(f)) {}
-  };
-
-  class ArithFreqTable {
-  public:
-    int32_t total;
-    std::vector<int32_t> low;
-    std::vector<int32_t> high;
-
-    ArithFreqTable(const std::vector<int32_t> &frequencies);
-    ArithFreqTable(int32_t t, std::vector<int32_t> l, std::vector<int32_t> h)
-        : total(t), low(std::move(l)), high(std::move(h)) {}
-  };
-
-  class BitOutputStream {
-  private:
-    uint8_t buffer = 0;
-    int32_t bit_pos = 0;
-    std::vector<uint8_t> bytes;
-    int32_t bits_written = 0;
-
-  public:
-    void write_bit(int32_t bit);
-    std::vector<uint8_t> flush();
-    int32_t get_bits_written() const { return bits_written; }
-    void clear();
-  };
-
-private:
-  ArithEncodedResult arith_encode(const std::vector<uint8_t> &data);
-
-public:
-  int64_t size_val = 0;
-  uint32_t result_val = 0;
-  std::vector<uint8_t> test_data;
-  ArithEncodedResult encoded;
-
-  ArithEncode();
-
-  std::string name() const override;
-  void prepare() override;
-  void run(int) override;
-  uint32_t checksum() override;
-};
-
-class ArithDecode : public Benchmark {
-public:
-  class BitInputStream {
-  private:
-    const std::vector<uint8_t> &bytes;
-    size_t byte_pos = 0;
-    int32_t bit_pos = 0;
-    uint8_t current_byte = 0;
-
-  public:
-    BitInputStream(const std::vector<uint8_t> &b);
-    int32_t read_bit();
-  };
-
-private:
-  std::vector<uint8_t>
-  arith_decode(const ArithEncode::ArithEncodedResult &encoded);
-
-public:
-  int64_t size_val = 0;
-  uint32_t result_val = 0;
-  std::vector<uint8_t> test_data;
-  std::vector<uint8_t> decoded;
-  ArithEncode::ArithEncodedResult encoded;
-
-  ArithDecode();
-
-  std::string name() const override;
-  void prepare() override;
-  void run(int) override;
-  uint32_t checksum() override;
-};
-
-class LZWEncode : public Benchmark {
-public:
-  struct LZWResult {
-    std::vector<uint8_t> data;
-    int32_t dict_size;
-
-    LZWResult() : dict_size(256) {}
-    LZWResult(std::vector<uint8_t> d, int32_t ds)
-        : data(std::move(d)), dict_size(ds) {}
-  };
-
-private:
-  LZWResult lzw_encode(const std::vector<uint8_t> &input);
-
-public:
-  int64_t size_val = 0;
-  uint32_t result_val = 0;
-  std::vector<uint8_t> test_data;
-  LZWResult encoded;
-
-  LZWEncode();
-
-  std::string name() const override;
-  void prepare() override;
-  void run(int) override;
-  uint32_t checksum() override;
-};
-
-class LZWDecode : public Benchmark {
-private:
-  std::vector<uint8_t> lzw_decode(const LZWEncode::LZWResult &encoded);
-
-public:
-  int64_t size_val = 0;
-  uint32_t result_val = 0;
-  std::vector<uint8_t> test_data;
-  std::vector<uint8_t> decoded;
-  LZWEncode::LZWResult encoded;
-
-  LZWDecode();
-
-  std::string name() const override;
-  void prepare() override;
-  void run(int) override;
-  uint32_t checksum() override;
-};
-
-class CsvParse : public Benchmark {
-private:
-  struct Point {
-    double x, y, z;
-    Point(double x_, double y_, double z_) : x(x_), y(y_), z(z_) {}
-  };
-
-  int64_t rows;
-  std::string data;
-  uint32_t result_val;
-
-public:
-  CsvParse();
-
-  std::string name() const override;
-  void prepare() override;
-  void run(int) override;
-  uint32_t checksum() override;
-};
-
-std::vector<std::pair<std::string, std::string>>
-generate_pair_strings(int64_t n, int64_t m);
-
-class Jaro : public Benchmark {
-private:
-  int64_t count;
-  int64_t size;
-  std::vector<std::pair<std::string, std::string>> pairs;
-  uint32_t result_val;
-
-  double jaro(const std::string &s1, const std::string &s2);
-
-public:
-  Jaro();
-
-  void prepare() override;
-  void run(int) override;
-  uint32_t checksum() override;
-  std::string name() const override;
-};
-
-class NGram : public Benchmark {
-private:
-  int64_t count;
-  int64_t size;
-  std::vector<std::pair<std::string, std::string>> pairs;
-  uint32_t result_val;
-
-  double ngram(const std::string &_s1, const std::string &_s2);
-
-public:
-  NGram();
-
-  void prepare() override;
-  void run(int) override;
-  uint32_t checksum() override;
-  std::string name() const override;
-};
-
-class Fannkuchredux : public Benchmark {
-private:
-  int64_t n;
-  uint32_t result_val;
-
-  std::pair<int, int> fannkuchredux(int n);
-
-public:
-  Fannkuchredux();
-
-  std::string name() const override;
-  void run(int) override;
-  uint32_t checksum() override;
-};
-
-class GameOfLife : public Benchmark {
-private:
-  class Cell {
-  private:
-    bool alive;
-    bool next_state;
-    std::vector<Cell *> neighbors;
-
-  public:
-    Cell(bool alive = false);
-    void add_neighbor(Cell *cell);
-    void compute_next_state();
-    void update();
-    void set_alive(bool state);
-    bool is_alive() const;
-  };
-
-  class Grid {
-  private:
-    int width;
-    int height;
-    std::vector<std::vector<Cell>> cells;
-
-    void link_neighbors();
-
-  public:
-    Grid(int w, int h);
-
-    void next_generation();
-    std::vector<std::vector<Cell>> &get_cells();
-    int count_alive() const;
-    uint32_t compute_hash() const;
-  };
-
-  int32_t width;
-  int32_t height;
-  Grid grid;
-
-public:
-  GameOfLife();
-
-  std::string name() const override;
-  void prepare() override;
-  void run(int) override;
-  uint32_t checksum() override;
-};
-
-class GraphPathBenchmark : public Benchmark {
-protected:
-  class Graph {
-  public:
-    int vertices;
-    int jumps;
-    int jump_len;
-    std::vector<std::vector<int>> adj;
-
-    Graph(int vertices, int jumps = 3, int jump_len = 100);
-    void add_edge(int u, int v);
-    void generate_random();
-  };
-
-  std::unique_ptr<Graph> graph;
-  uint32_t result_val;
-
-public:
-  GraphPathBenchmark();
-
-  void prepare() override;
-  virtual int64_t test() = 0;
-  void run(int) override;
-  uint32_t checksum() override;
-};
-
-class GraphPathBFS : public GraphPathBenchmark {
-private:
-  int bfs_shortest_path(int start, int target);
-
-public:
-  GraphPathBFS() = default;
-
-  std::string name() const override;
-  int64_t test() override;
-};
-
-class GraphPathDFS : public GraphPathBenchmark {
-private:
-  int dfs_shortest_path(int start, int target);
-
-public:
-  GraphPathDFS() = default;
-
-  std::string name() const override;
-  int64_t test() override;
-};
-
-class GraphPathAStar : public GraphPathBenchmark {
-private:
-  struct Node {
-    int vertex;
-    int f_score;
-
-    bool operator>(const Node &other) const { return f_score > other.f_score; }
-  };
-
-  int heuristic(int v, int target) const { return target - v; }
-  int astar_shortest_path(int start, int target);
-
-public:
-  GraphPathAStar() = default;
-
-  std::string name() const override;
-  int64_t test() override;
-};
-
-struct Coordinate {
-  double x, y, z;
-  std::string name;
-  std::unordered_map<std::string, std::pair<int, bool>> opts;
-};
-
-class JsonGenerate : public Benchmark {
-private:
-  std::vector<Coordinate> data;
-  uint32_t result;
-  int64_t n;
-  std::string _result;
-
-  static double custom_round(double v, int digits) {
-    double mul = 1.0;
-    for (int i = 0; i < digits; ++i)
-      mul *= 10.0;
-    return std::round(v * mul) / mul;
-  }
-
-public:
-  JsonGenerate();
-
-  std::string name() const override;
-  void prepare() override;
-  void run(int) override;
-  uint32_t checksum() override;
-
-  std::string get_result() const { return _result; }
-  int64_t &coords_count() { return n; }
-};
-
-class JsonParseDom : public Benchmark {
-private:
-  std::string text;
-  uint32_t result_val;
-
-public:
-  JsonParseDom();
-
-  std::string name() const override;
-  void prepare() override;
-  void run(int) override;
-  uint32_t checksum() override;
-};
-
-class JsonParseMapping : public Benchmark {
-private:
-  std::string text;
-  uint32_t result_val;
-
-public:
-  JsonParseMapping();
-
-  std::string name() const override;
-  void prepare() override;
-  void run(int) override;
-  uint32_t checksum() override;
-};
-
-class LogParser : public Benchmark {
-private:
-  static constexpr int PATTERNS_COUNT = 13;
-  static constexpr int MAX_TOKENS = 512;
-
-  std::string log;
-  size_t log_size{0};
-  uint32_t checksum_val{0};
-  int lines_count{0};
-
-  RegexToken compiled[PATTERNS_COUNT][MAX_TOKENS];
-  int16_t token_counts[PATTERNS_COUNT];
-  std::vector<std::string> pattern_names;
-
-  const std::vector<std::string> IPS = [] {
-    std::vector<std::string> ips;
-    for (int i = 1; i <= 255; i++)
-      ips.push_back("192.168.1." + std::to_string(i));
-    return ips;
-  }();
-
-  const std::vector<std::string> METHODS = {"GET", "POST", "PUT", "DELETE"};
-  const std::vector<std::string> PATHS = {"/index.html", "/api/users",
-                                          "/admin",      "/images/logo.png",
-                                          "/etc/passwd", "/wp-admin/setup.php"};
-  const std::vector<int> STATUSES = {200, 201, 301, 302, 400, 401,
-                                     403, 404, 500, 502, 503};
-  const std::vector<std::string> AGENTS = {"Mozilla/5.0", "Googlebot/2.1",
-                                           "curl/7.68.0", "scanner/2.0"};
-  const std::vector<std::string> USERS = {"john", "jane", "alex",  "sarah",
-                                          "mike", "anna", "david", "elena"};
-  const std::vector<std::string> DOMAINS = {"example.com", "gmail.com",
-                                            "yahoo.com",   "hotmail.com",
-                                            "company.org", "mail.ru"};
-
-  static constexpr std::array<const char *, 13> PATTERNS = {
-      " [45][0-9]{2} ",
-      "bot|crawler|scanner|spider|indexing|crawl|robot|Googlebot|Mozilla|curl",
-      "etc/passwd|wp-admin|\\.\\./",
-      "\\d+\\.\\d+\\.\\d+\\.35",
-      "/api/[^ \" ]+",
-      "POST [^ ]* HTTP",
-      "/login|/signin",
-      "GET|POST|PUT|DELETE",
-      "[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}",
-      "password=[^&\\s\"]+",
-      "token=[^&\\s\"]+|api[_-]?key=[^&\\s\"]+",
-      "session[_-]?id=[^&\\s\"]+",
-      "\\[\\d+/\\w+/\\d+:1[3-7]:\\d+:\\d+ [+\\-]\\d+\\]"};
-
-  static constexpr std::array<const char *, 13> NAMES = {
-      "errors",        "bots",          "suspicious", "ips",    "api_calls",
-      "post_requests", "auth_attempts", "methods",    "emails", "passwords",
-      "tokens",        "sessions",      "peak_hours"};
-
-  void generate_log_line(std::string &str, int i);
-
-public:
-  LogParser();
-  std::string name() const override;
-  void prepare() override;
-  void run(int) override;
-  uint32_t checksum() override;
-};
-
-class Mandelbrot : public Benchmark {
-private:
-  static constexpr int ITER = 50;
-  static constexpr double LIMIT = 2.0;
-
-  int64_t w, h;
-  std::vector<uint8_t> result_bin;
-
-public:
-  Mandelbrot();
-
-  std::string name() const override;
-  void run(int) override;
-  uint32_t checksum() override;
-};
-
-class Matmul1T : public Benchmark {
-protected:
-  uint32_t result_val;
-  std::vector<std::vector<double>> a, b;
-
-  std::vector<std::vector<double>> matgen(int n);
-  std::vector<std::vector<double>>
-  matmul(int n, const std::vector<std::vector<double>> &a,
-         const std::vector<std::vector<double>> &b);
-
-public:
-  Matmul1T();
-
-  std::string name() const override;
-  void prepare() override;
-  void run(int) override;
-  uint32_t checksum() override;
-};
-
-class Matmul4T : public Matmul1T {
-protected:
-  virtual int get_num_threads() const { return 2; }
-
-  std::vector<std::vector<double>>
-  matmul_parallel(int n, const std::vector<std::vector<double>> &a,
-                  const std::vector<std::vector<double>> &b);
-
-public:
-  Matmul4T() = default;
-
-  std::string name() const override;
-  void run(int) override;
-};
-
-class Matmul8T : public Matmul4T {
-protected:
-  int get_num_threads() const override { return 4; }
-
-public:
-  Matmul8T() = default;
-  std::string name() const override;
-};
-
-class Matmul16T : public Matmul4T {
-protected:
-  int get_num_threads() const override { return 8; }
-
-public:
-  Matmul16T() = default;
-  std::string name() const override;
-};
-
-class MazeGenerator : public Benchmark {
-public:
-  enum class CellKind : uint8_t {
-    Wall = 0,
-    Space,
-    Start,
-    Finish,
-    Border,
-    Path
-  };
-
-  class Cell {
-  public:
-    CellKind kind;
-    std::vector<Cell *> neighbors;
-    int x;
-    int y;
-
-    Cell(int x, int y);
-    bool is_walkable() const;
-    void reset();
-    uint32_t value() const;
-  };
-
-  class Maze {
-  private:
-    int w;
-    int h;
-    std::vector<std::vector<Cell>> cells;
-    Cell *start;
-    Cell *finish;
-
-  public:
-    Maze(int width, int height);
-
-    void update_neighbors();
-    void reset();
-    void dig(Cell *start_cell);
-    void ensure_open_finish(Cell *cell);
-    void generate();
-
-    Cell *middle_cell();
-    Cell *get_start();
-    Cell *get_finish();
-    Cell *get_cell(int x, int y);
-
-    uint32_t checksum() const;
-    void print_to_console() const;
-  };
-
-private:
-  uint32_t result_val;
-  int32_t width;
-  int32_t height;
-  std::unique_ptr<Maze> maze;
-
-public:
-  MazeGenerator();
-
-  std::string name() const override;
-  void prepare() override;
-  void run(int) override;
-  uint32_t checksum() override;
-};
-
-class MazeBFS : public Benchmark {
-private:
-  uint32_t result_val;
-  int32_t width;
-  int32_t height;
-  std::unique_ptr<MazeGenerator::Maze> maze;
-  std::vector<MazeGenerator::Cell *> path;
-
-  std::vector<MazeGenerator::Cell *> bfs(MazeGenerator::Cell *start,
-                                         MazeGenerator::Cell *target);
-  uint32_t mid_cell_checksum(const std::vector<MazeGenerator::Cell *> &p);
-
-public:
-  MazeBFS();
-
-  std::string name() const override;
-  void prepare() override;
-  void run(int) override;
-  uint32_t checksum() override;
-};
-
-class MazeAStar : public Benchmark {
-private:
-  struct Node {
-    int f_score;
-    int idx;
-
-    bool operator>(const Node &other) const;
-  };
-
-  uint32_t result_val;
-  int32_t width;
-  int32_t height;
-  std::unique_ptr<MazeGenerator::Maze> maze;
-  std::vector<MazeGenerator::Cell *> path;
-
-  int heuristic(MazeGenerator::Cell *a, MazeGenerator::Cell *b);
-  int idx(int y, int x) const;
-  std::vector<MazeGenerator::Cell *> astar(MazeGenerator::Cell *start,
-                                           MazeGenerator::Cell *target);
-  uint32_t mid_cell_checksum(const std::vector<MazeGenerator::Cell *> &p);
-
-public:
-  MazeAStar();
-
-  std::string name() const override;
-  void prepare() override;
-  void run(int) override;
-  uint32_t checksum() override;
-};
-
-class Nbody : public Benchmark {
-private:
-  static constexpr double SOLAR_MASS = 4 * M_PI * M_PI;
-  static constexpr double DAYS_PER_YEAR = 365.24;
-
-  struct Planet {
-    double x, y, z;
-    double vx, vy, vz;
-    double mass;
-
-    Planet(double x, double y, double z, double vx, double vy, double vz,
-           double mass)
-        : x(x), y(y), z(z), vx(vx * DAYS_PER_YEAR), vy(vy * DAYS_PER_YEAR),
-          vz(vz * DAYS_PER_YEAR), mass(mass * SOLAR_MASS) {}
-
-    void move_from_i(std::vector<Planet> &bodies, int nbodies, double dt,
-                     int start);
-  };
-
-  std::vector<Planet> bodies;
-  double v1;
-
-  double energy();
-  void offset_momentum();
-
-public:
-  Nbody();
-
-  std::string name() const override;
-  void prepare() override;
-  void run(int) override;
-  uint32_t checksum() override;
-};
-
-class NeuralNet : public Benchmark {
-private:
-  class Neuron;
-
-  class Synapse {
-  public:
-    double weight;
-    double prev_weight;
-    Neuron *source_neuron;
-    Neuron *dest_neuron;
-
-    Synapse(Neuron *source, Neuron *dest);
-  };
-
-  class Neuron {
-  private:
-    static constexpr double LEARNING_RATE = 1.0;
-    static constexpr double MOMENTUM = 0.3;
-
-    std::vector<Synapse *> synapses_in;
-    std::vector<Synapse *> synapses_out;
-    double threshold;
-    double prev_threshold;
-    double error;
-    double output;
-
-  public:
-    Neuron();
-
-    void calculate_output();
-    double derivative() const { return output * (1 - output); }
-    void output_train(double rate, double target);
-    void hidden_train(double rate);
-    void update_weights(double rate);
-    void add_synapse_in(Synapse *synapse) { synapses_in.push_back(synapse); }
-    void add_synapse_out(Synapse *synapse) { synapses_out.push_back(synapse); }
-    void set_output(double val) { output = val; }
-    double get_output() const { return output; }
-  };
-
-  class NeuralNetwork {
-  private:
-    std::vector<Neuron> input_layer;
-    std::vector<Neuron> hidden_layer;
-    std::vector<Neuron> output_layer;
-    std::vector<std::unique_ptr<Synapse>> synapses;
-
-  public:
-    NeuralNetwork(int inputs, int hidden, int outputs);
-
-    void train(const std::vector<double> &inputs,
-               const std::vector<double> &targets);
-    void feed_forward(const std::vector<double> &inputs);
-    std::vector<double> current_outputs();
-  };
-
-  std::unique_ptr<NeuralNetwork> xor_net;
-
-public:
-  NeuralNet();
-
-  std::string name() const override;
-  void prepare() override;
-  void run(int) override;
-  uint32_t checksum() override;
-};
-
-class Sieve : public Benchmark {
-private:
-  int64_t limit;
-  uint32_t checksum_val;
-
-public:
-  Sieve();
-
-  std::string name() const override;
-  void run(int) override;
-  uint32_t checksum() override;
-};
-
-class SortBenchmark : public Benchmark {
-protected:
-  std::vector<int32_t> data;
-  int64_t size_val;
-  uint32_t result_val;
-
-  SortBenchmark();
-
-public:
-  virtual std::vector<int32_t> test() = 0;
-
-  void prepare() override;
-  void run(int) override;
-  uint32_t checksum() override;
-};
-
-class SortQuick : public SortBenchmark {
-private:
-  void quick_sort(std::vector<int32_t> &arr, int low, int high);
-
-public:
-  SortQuick() = default;
-
-  std::string name() const override;
-  std::vector<int32_t> test() override;
-};
-
-class SortMerge : public SortBenchmark {
-private:
-  void merge_sort_inplace(std::vector<int32_t> &arr);
-  void merge_sort_helper(std::vector<int32_t> &arr, std::vector<int32_t> &temp,
-                         int left, int right);
-  void merge(std::vector<int32_t> &arr, std::vector<int32_t> &temp, int left,
-             int mid, int right);
-
-public:
-  SortMerge() = default;
-
-  std::string name() const override;
-  std::vector<int32_t> test() override;
-};
-
-class SortSelf : public SortBenchmark {
-public:
-  SortSelf() = default;
-
-  std::string name() const override;
-  std::vector<int32_t> test() override;
-};
-
-class Spectralnorm : public Benchmark {
-private:
-  int64_t size_val;
-  std::vector<double> u;
-  std::vector<double> v;
-
-  double eval_A(int i, int j) {
-    return 1.0 / ((i + j) * (i + j + 1.0) / 2.0 + i + 1.0);
-  }
-
-  std::vector<double> eval_A_times_u(const std::vector<double> &u);
-  std::vector<double> eval_At_times_u(const std::vector<double> &u);
-  std::vector<double> eval_AtA_times_u(const std::vector<double> &u);
-
-public:
-  Spectralnorm();
-
-  std::string name() const override;
-  void run(int) override;
-  uint32_t checksum() override;
-};
-
-void generate_template(std::string &text,
-                       std::unordered_map<std::string, std::string> &vars,
-                       int count);
-
-class TemplateRegex : public Benchmark {
-private:
-  std::string text;
-  std::string rendered;
-  uint32_t checksum_val;
-  int count;
-  std::unordered_map<std::string, std::string> vars;
-  re_t regex;
-
-  static constexpr const char *PATTERN = R"(\{\{[^}]*\}\})";
-
-  std::string trim(const std::string &str) {
-    size_t start = str.find_first_not_of(" \t");
-    size_t end = str.find_last_not_of(" \t");
-    if (start == std::string::npos)
-      return "";
-    return str.substr(start, end - start + 1);
-  }
-
-public:
-  TemplateRegex();
-
-  std::string name() const override;
-  void prepare() override;
-  void run(int) override;
-  uint32_t checksum() override;
-};
-
-class TemplateParse : public Benchmark {
-private:
-  std::string text;
-  std::string rendered;
-  uint32_t checksum_val;
-  int count;
-  std::unordered_map<std::string, std::string> vars;
-
-  std::string trim(const std::string &str) {
-    size_t start = str.find_first_not_of(" \t");
-    size_t end = str.find_last_not_of(" \t");
-    if (start == std::string::npos)
-      return "";
-    return str.substr(start, end - start + 1);
-  }
-
-public:
-  TemplateParse();
-
-  std::string name() const override;
-  void prepare() override;
-  void run(int) override;
-  uint32_t checksum() override;
-};
-
-class TextRaytracer : public Benchmark {
-private:
-  struct Vector {
-    double x, y, z;
-
-    Vector scale(double s) const { return {x * s, y * s, z * s}; }
-    Vector add(const Vector &other) const {
-      return {x + other.x, y + other.y, z + other.z};
-    }
-    Vector sub(const Vector &other) const {
-      return {x - other.x, y - other.y, z - other.z};
-    }
-    double dot(const Vector &other) const {
-      return x * other.x + y * other.y + z * other.z;
-    }
-    double magnitude() const { return std::sqrt(dot(*this)); }
-    Vector normalize() const;
-  };
-
-  struct Ray {
-    Vector orig, dir;
-  };
-
-  struct Color {
-    double r, g, b;
-
-    Color scale(double s) const { return {r * s, g * s, b * s}; }
-    Color add(const Color &other) const {
-      return {r + other.r, g + other.g, b + other.b};
-    }
-  };
-
-  struct Sphere {
-    Vector center;
-    double radius;
-    Color color;
-
-    Vector get_normal(const Vector &pt) const {
-      return pt.sub(center).normalize();
-    }
-  };
-
-  struct Light {
-    Vector position;
-    Color color;
-  };
-
-  static constexpr Color WHITE = {1.0, 1.0, 1.0};
-  static constexpr Color RED = {1.0, 0.0, 0.0};
-  static constexpr Color GREEN = {0.0, 1.0, 0.0};
-  static constexpr Color BLUE = {0.0, 0.0, 1.0};
-
-  static constexpr Light LIGHT1 = {{0.7, -1.0, 1.7}, WHITE};
-  static constexpr char LUT[6] = {'.', '-', '+', '*', 'X', 'M'};
-
-  std::vector<Sphere> SCENE = {{{-1.0, 0.0, 3.0}, 0.3, RED},
-                               {{0.0, 0.0, 3.0}, 0.8, GREEN},
-                               {{1.0, 0.0, 3.0}, 0.4, BLUE}};
-
-  int32_t w, h;
-  uint32_t result_val;
-
-  int shade_pixel(const Ray &ray, const Sphere &obj, double tval);
-  std::optional<double> intersect_sphere(const Ray &ray, const Vector &center,
-                                         double radius);
-  double clamp(double x, double a, double b);
-  Color diffuse_shading(const Vector &pi, const Sphere &obj,
-                        const Light &light);
-
-public:
-  TextRaytracer();
-
-  std::string name() const override;
-  void run(int) override;
-  uint32_t checksum() override;
-};
-
-class Words : public Benchmark {
-private:
-  int words;
-  int word_len;
-  std::string text;
-  uint32_t checksum_val;
-
-public:
-  Words();
-
-  std::string name() const override;
-  void prepare() override;
-  void run(int) override;
-  uint32_t checksum() override;
-};
-
-namespace b64 {
-
-static const char *const B64_CHARS =
-    "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-
-static const int8_t B64_LOOKUP[256] = {
-    -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
-    -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
-    -1, -1, -1, -1, -1, 62, -1, -1, -1, 63, 52, 53, 54, 55, 56, 57, 58, 59, 60,
-    61, -1, -1, -1, -1, -1, -1, -1, 0,  1,  2,  3,  4,  5,  6,  7,  8,  9,  10,
-    11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, -1, -1, -1, -1,
-    -1, -1, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42,
-    43, 44, 45, 46, 47, 48, 49, 50, 51, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
-    -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
-    -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
-    -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
-    -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
-    -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
-    -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
-    -1, -1, -1, -1, -1, -1, -1, -1, -1};
-
-inline size_t encode_size(size_t src_size) { return ((src_size + 2) / 3) * 4; }
-
-inline size_t decode_size(size_t src_size) { return (src_size / 4) * 3; }
-
-static size_t encode(char *dst, const char *src, size_t src_size) {
-  size_t i = 0, o = 0;
-  while (i + 2 < src_size) {
-    uint32_t v = (uint8_t(src[i]) << 16) | (uint8_t(src[i + 1]) << 8) |
-                 uint8_t(src[i + 2]);
-    dst[o++] = B64_CHARS[(v >> 18) & 0x3F];
-    dst[o++] = B64_CHARS[(v >> 12) & 0x3F];
-    dst[o++] = B64_CHARS[(v >> 6) & 0x3F];
-    dst[o++] = B64_CHARS[v & 0x3F];
-    i += 3;
-  }
-  if (i < src_size) {
-    uint32_t v = uint8_t(src[i]) << 16;
-    bool two = (i + 1 < src_size);
-    if (two)
-      v |= uint8_t(src[i + 1]) << 8;
-    dst[o++] = B64_CHARS[(v >> 18) & 0x3F];
-    dst[o++] = B64_CHARS[(v >> 12) & 0x3F];
-    dst[o++] = two ? B64_CHARS[(v >> 6) & 0x3F] : '=';
-    dst[o++] = '=';
-  }
-  return o;
-}
-
-static size_t decode(char *dst, const char *src, size_t src_size) {
-  if (src_size % 4 != 0)
-    return 0;
-  size_t o = 0;
-  for (size_t i = 0; i < src_size; i += 4) {
-    int8_t a = B64_LOOKUP[uint8_t(src[i])];
-    int8_t b = B64_LOOKUP[uint8_t(src[i + 1])];
-    if (a < 0 || b < 0)
-      return 0;
-
-    int8_t c = (src[i + 2] == '=') ? -2 : B64_LOOKUP[uint8_t(src[i + 2])];
-    int8_t d = (src[i + 3] == '=') ? -2 : B64_LOOKUP[uint8_t(src[i + 3])];
-    if (c == -1 || d == -1)
-      return 0;
-
-    uint32_t v = (uint32_t(a) << 18) | (uint32_t(b) << 12);
-    if (c >= 0)
-      v |= uint32_t(c) << 6;
-    if (d >= 0)
-      v |= uint32_t(d);
-
-    dst[o++] = char((v >> 16) & 0xFF);
-    if (c >= 0)
-      dst[o++] = char((v >> 8) & 0xFF);
-    if (d >= 0)
-      dst[o++] = char(v & 0xFF);
-  }
-  return o;
-}
-
-} // namespace b64
-
-Base64Encode::Base64Encode() : result_val(0) {
-  int64_t n = config_val("size");
-  str = std::string(static_cast<size_t>(n), 'a');
-  str2 = base64_encode_simple(str);
-}
-
-std::string Base64Encode::name() const { return "LA::Base64::Encode"; }
-
-size_t Base64Encode::b64_encode(char *dst, const char *src, size_t src_size) {
-  return b64::encode(dst, src, src_size);
-}
-
-std::string Base64Encode::base64_encode_simple(const std::string &input) {
-  size_t encoded_len = encode_size(input.size());
-  std::string result;
-  result.resize(encoded_len);
-  size_t actual_len = b64::encode(&result[0], input.data(), input.size());
-  result.resize(actual_len);
-  return result;
-}
-
-void Base64Encode::run(int iteration_id) {
-  (void)iteration_id;
-  str2 = base64_encode_simple(str);
-  result_val += str2.size();
-}
-
-uint32_t Base64Encode::checksum() {
-  std::ostringstream ss;
-  ss << "encode " << (str.size() > 4 ? str.substr(0, 4) + "..." : str) << " to "
-     << (str2.size() > 4 ? str2.substr(0, 4) + "..." : str2) << ": "
-     << result_val;
-  return Helper::checksum(ss.str());
-}
-
-Base64Decode::Base64Decode() : result_val(0) {
-  int64_t n = config_val("size");
-  std::string str = std::string(static_cast<size_t>(n), 'a');
-
-  size_t encoded_size = encode_size(str.size());
-  str2.resize(encoded_size);
-  size_t actual_encoded = b64::encode(&str2[0], str.data(), str.size());
-  str2.resize(actual_encoded);
-
-  str3 = base64_decode_simple(str2);
-}
-
-std::string Base64Decode::name() const { return "LA::Base64::Decode"; }
-
-size_t Base64Decode::b64_decode(char *dst, const char *src, size_t src_size) {
-
-  return b64::decode(dst, src, src_size);
-}
-
-std::string Base64Decode::base64_decode_simple(const std::string &input) {
-  size_t decoded_size = decode_size(input.size());
-  std::string result;
-  result.resize(decoded_size);
-  size_t actual_len = b64::decode(&result[0], input.data(), input.size());
-  result.resize(actual_len);
-  return result;
-}
-
-void Base64Decode::run(int iteration_id) {
-  (void)iteration_id;
-  str3 = base64_decode_simple(str2);
-  result_val += str3.size();
-}
-
-uint32_t Base64Decode::checksum() {
-  std::ostringstream ss;
-  ss << "decode " << (str2.size() > 4 ? str2.substr(0, 4) + "..." : str2)
-     << " to " << (str3.size() > 4 ? str3.substr(0, 4) + "..." : str3) << ": "
-     << result_val;
-  return Helper::checksum(ss.str());
-}
-
-int64_t Benchmark::warmup_iterations() {
-  if (config_has(name())) {
-    int64_t warmup = config_i64(name(), "warmup_iterations");
-    if (warmup > 0)
-      return warmup;
-  }
-
-  int64_t iters = iterations();
-  return std::max<int64_t>(static_cast<int64_t>(iters * 0.2), 1LL);
-}
-
-void Benchmark::warmup() {
-  int64_t prepare_iters = warmup_iterations();
-  for (int64_t i = 0; i < prepare_iters; i++) {
-    this->run(i);
-  }
-}
-
-void Benchmark::run_all() {
-  int64_t iters = iterations();
-  for (int64_t i = 0; i < iters; i++) {
-    this->run(i);
-  }
-}
-
-BinarytreesObj::TreeNode::TreeNode(int32_t item, int depth) : item(item) {
-  if (depth > 0) {
-    left = std::make_unique<TreeNode>(item - (1 << (depth - 1)), depth - 1);
-    right = std::make_unique<TreeNode>(item + (1 << (depth - 1)), depth - 1);
-  }
-}
-
-BinarytreesObj::BinarytreesObj() : n(config_val("depth")), result_val(0) {}
-
-std::string BinarytreesObj::name() const { return "LA::Binarytrees::Obj"; }
-
-void BinarytreesObj::run(int iteration_id) {
-  (void)iteration_id;
-  TreeNode root(0, n);
-  result_val += root.sum();
-}
-
-uint32_t BinarytreesObj::checksum() { return result_val; }
-
-BinarytreesArena::BinarytreesArena() : n(config_val("depth")), result_val(0) {}
-
-std::string BinarytreesArena::name() const { return "LA::Binarytrees::Arena"; }
-
-int32_t BinarytreesArena::build_tree(int32_t item, int32_t depth) {
-  int32_t idx = static_cast<int32_t>(arena.size());
-  arena.emplace_back(item);
-
-  if (depth > 0) {
-    int32_t left_idx = build_tree(item - (1 << (depth - 1)), depth - 1);
-    int32_t right_idx = build_tree(item + (1 << (depth - 1)), depth - 1);
-    auto &node = arena[idx];
-    node.left = left_idx;
-    node.right = right_idx;
-  }
-
-  return idx;
-}
-
-uint32_t BinarytreesArena::sum(int32_t idx) const {
-  const auto &node = arena[idx];
-  uint32_t total = static_cast<uint32_t>(node.item) + 1;
-
-  if (node.left >= 0) {
-    total += sum(node.left);
-  }
-  if (node.right >= 0) {
-    total += sum(node.right);
-  }
-
-  return total;
-}
-
-void BinarytreesArena::run(int iteration_id) {
-  (void)iteration_id;
-  arena = std::vector<TreeNode>();
-  build_tree(0, static_cast<int32_t>(n));
-  result_val += sum(0);
-}
-
-uint32_t BinarytreesArena::checksum() { return result_val; }
-
-BrainfuckArray::Program::Program(const std::string &text) {
-  for (char c : text) {
-    if (std::string("[]<>+-,.").find(c) != std::string::npos) {
-      commands.push_back(static_cast<uint8_t>(c));
-    }
-  }
-
-  jumps.resize(commands.size(), 0);
-  std::vector<size_t> stack;
-
-  for (size_t i = 0; i < commands.size(); ++i) {
-    uint8_t cmd = commands[i];
-    if (cmd == '[') {
-      stack.push_back(i);
-    } else if (cmd == ']' && !stack.empty()) {
-      size_t start = stack.back();
-      stack.pop_back();
-      jumps[start] = i;
-      jumps[i] = start;
-    }
-  }
-}
-
-int64_t BrainfuckArray::Program::run() {
-  int64_t result = 0;
-  Tape tape;
-  size_t pc = 0;
-
-  while (pc < commands.size()) {
-    uint8_t cmd = commands[pc];
-    switch (cmd) {
-    case '+':
-      tape.inc();
-      break;
-    case '-':
-      tape.dec();
-      break;
-    case '>':
-      tape.advance();
-      break;
-    case '<':
-      tape.devance();
-      break;
-    case '[':
-      if (tape.get() == 0) {
-        pc = jumps[pc];
-        continue;
-      }
-      break;
-    case ']':
-      if (tape.get() != 0) {
-        pc = jumps[pc];
-        continue;
-      }
-      break;
-    case '.':
-      result = (result << 2) + static_cast<int64_t>(tape.get());
-      break;
-    }
-    pc++;
-  }
-  return result;
-}
-
-BrainfuckArray::BrainfuckArray() : result_val(0) {
-  program_text = Helper::config_s(name(), "program");
-  warmup_text = Helper::config_s(name(), "warmup_program");
-}
-
-std::string BrainfuckArray::name() const { return "LA::Brainfuck::Array"; }
-
-void BrainfuckArray::warmup() {
-  int64_t prepare_iters = warmup_iterations();
-  for (int64_t i = 0; i < prepare_iters; i++) {
-    _run(warmup_text);
-  }
-}
-
-void BrainfuckArray::run(int iteration_id) {
-  (void)iteration_id;
-  int64_t run_result = _run(program_text);
-  result_val += static_cast<uint32_t>(run_result);
-}
-
-uint32_t BrainfuckArray::checksum() { return result_val; }
-
-int64_t BrainfuckArray::_run(const std::string &text) {
-  Program program(text);
-  return program.run();
-}
-
-BrainfuckRecursion::Program::Program(const std::string &code) {
-  auto it = code.begin();
-  ops = parse(it, code.end());
-}
-
-std::vector<BrainfuckRecursion::Op>
-BrainfuckRecursion::Program::parse(std::string::const_iterator &it,
-                                   const std::string::const_iterator &end) {
-  std::vector<Op> res;
-  res.reserve(128);
-
-  while (it != end) {
-    char c = *it++;
-    switch (c) {
-    case '+':
-      res.emplace_back(OpInc{});
-      break;
-    case '-':
-      res.emplace_back(OpDec{});
-      break;
-    case '>':
-      res.emplace_back(OpAdvance{});
-      break;
-    case '<':
-      res.emplace_back(OpDevance{});
-      break;
-    case '.':
-      res.emplace_back(OpPrint{});
-      break;
-    case '[': {
-      auto loop_ops = parse(it, end);
-      res.emplace_back(OpLoop{std::move(loop_ops)});
-      break;
-    }
-    case ']':
-      return res;
-    default:
-      break;
-    }
-  }
-  return res;
-}
-
-int64_t BrainfuckRecursion::Program::run() {
-  Tape tape;
-  int64_t result = 0;
-  Visitor visitor{tape, result};
-
-  for (const auto &op : ops) {
-    std::visit(visitor, op);
-  }
-  return result;
-}
-
-BrainfuckRecursion::BrainfuckRecursion() : result_val(0) {
-  text = Helper::config_s(name(), "program");
-}
-
-std::string BrainfuckRecursion::name() const {
-  return "LA::Brainfuck::Recursion";
-}
-
-void BrainfuckRecursion::warmup() {
-  int64_t prepare_iters = warmup_iterations();
-  std::string warmup_program = Helper::config_s(name(), "warmup_program");
-  for (int64_t i = 0; i < prepare_iters; i++) {
-    Program(warmup_program).run();
-  }
-}
-
-void BrainfuckRecursion::run(int iteration_id) {
-  (void)iteration_id;
-  result_val += Program(text).run();
-}
-
-uint32_t BrainfuckRecursion::checksum() { return result_val; }
-
-BufferHashBenchmark::BufferHashBenchmark() : size_val(0), result_val(0) {}
-
-void BufferHashBenchmark::prepare() {
-  if (size_val == 0) {
-    size_val = config_val("size");
-    data.resize(static_cast<size_t>(size_val));
-    for (size_t i = 0; i < static_cast<size_t>(size_val); i++) {
-      data[i] = static_cast<uint8_t>(Helper::next_int(256));
-    }
-  }
-}
-
-void BufferHashBenchmark::run(int iteration_id) {
-  (void)iteration_id;
-  uint8_t ch = static_cast<uint8_t>(Helper::next_int(256));
-  data[static_cast<size_t>(Helper::next_int(size_val))] = ch;
-  result_val += test();
-}
-
-uint32_t BufferHashBenchmark::checksum() { return result_val; }
-
-std::string BufferHashSHA256::name() const { return "LA::Hash::SHA256"; }
-
-std::vector<uint8_t>
-BufferHashSHA256::SimpleSHA256::digest(const std::vector<uint8_t> &data) {
-  std::vector<uint8_t> result(32);
-
-  uint32_t hashes[8] = {0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a,
-                        0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19};
-
-  for (size_t i = 0; i < data.size(); i++) {
-    uint32_t hash_idx = i % 8;
-    uint32_t &hash = hashes[hash_idx];
-    hash = ((hash << 5) + hash) + data[i];
-    hash = (hash + (hash << 10)) ^ (hash >> 6);
-  }
-
-  for (int i = 0; i < 8; i++) {
-    result[i * 4] = static_cast<uint8_t>(hashes[i] >> 24);
-    result[i * 4 + 1] = static_cast<uint8_t>(hashes[i] >> 16);
-    result[i * 4 + 2] = static_cast<uint8_t>(hashes[i] >> 8);
-    result[i * 4 + 3] = static_cast<uint8_t>(hashes[i]);
-  }
-
-  return result;
-}
-
-uint32_t BufferHashSHA256::test() {
-  auto bytes = SimpleSHA256::digest(data);
-  return *reinterpret_cast<uint32_t *>(bytes.data());
-}
-
-std::string BufferHashCRC32::name() const { return "LA::Hash::CRC32"; }
-
-uint32_t BufferHashCRC32::crc32(const std::vector<uint8_t> &data) {
-  uint32_t crc = 0xFFFFFFFFu;
-
-  for (uint8_t byte : data) {
-    crc = crc ^ byte;
-    for (int j = 0; j < 8; j++) {
-      if (crc & 1) {
-        crc = (crc >> 1) ^ 0xEDB88320u;
-      } else {
-        crc = crc >> 1;
-      }
-    }
-  }
-  return crc ^ 0xFFFFFFFFu;
-}
-
-uint32_t BufferHashCRC32::test() { return crc32(data); }
-
-template <typename K, typename V>
-CacheSimulation::LRUCache<K, V>::Node::Node(const K &k, const V &v)
-    : key(k), value(v), prev(nullptr), next(nullptr) {}
-
-template <typename K, typename V>
-CacheSimulation::LRUCache<K, V>::LRUCache(int capacity)
-    : capacity_(capacity), head_(nullptr), tail_(nullptr), size_(0) {}
-
-template <typename K, typename V> CacheSimulation::LRUCache<K, V>::~LRUCache() {
-  Node *current = head_;
-  while (current) {
-    Node *next = current->next;
-    delete current;
-    current = next;
-  }
-}
-
-template <typename K, typename V>
-void CacheSimulation::LRUCache<K, V>::move_to_front(Node *node) {
-  if (node == head_)
-    return;
-
-  if (node->prev)
-    node->prev->next = node->next;
-  if (node->next)
-    node->next->prev = node->prev;
-  if (node == tail_)
-    tail_ = node->prev;
-
-  node->prev = nullptr;
-  node->next = head_;
-  if (head_)
-    head_->prev = node;
-  head_ = node;
-  if (!tail_)
-    tail_ = node;
-}
-
-template <typename K, typename V>
-void CacheSimulation::LRUCache<K, V>::add_to_front(Node *node) {
-  node->next = head_;
-  if (head_)
-    head_->prev = node;
-  head_ = node;
-  if (!tail_)
-    tail_ = node;
-}
-
-template <typename K, typename V>
-void CacheSimulation::LRUCache<K, V>::remove_oldest() {
-  if (!tail_)
-    return;
-
-  Node *oldest = tail_;
-  cache_.erase(oldest->key);
-
-  if (oldest->prev)
-    oldest->prev->next = nullptr;
-  tail_ = oldest->prev;
-  if (head_ == oldest)
-    head_ = nullptr;
-
-  delete oldest;
-  size_--;
-}
-
-template <typename K, typename V>
-std::optional<V> CacheSimulation::LRUCache<K, V>::get(const K &key) {
-  auto it = cache_.find(key);
-  if (it == cache_.end())
-    return std::nullopt;
-
-  Node *node = it->second;
-  move_to_front(node);
-  return node->value;
-}
-
-template <typename K, typename V>
-void CacheSimulation::LRUCache<K, V>::put(const K &key, const V &value) {
-  auto it = cache_.find(key);
-  if (it != cache_.end()) {
-    Node *node = it->second;
-    node->value = value;
-    move_to_front(node);
-    return;
-  }
-
-  if (size_ >= capacity_)
-    remove_oldest();
-
-  Node *node = new Node(key, value);
-  cache_[key] = node;
-  add_to_front(node);
-  size_++;
-}
-
-CacheSimulation::CacheSimulation()
-    : result_val(5432), values_size(config_val("values")),
-      cache(config_val("size")), hits(0), misses(0) {}
-
-std::string CacheSimulation::name() const { return "LA::Etc::CacheSimulation"; }
-
-void CacheSimulation::run(int iteration_id) {
-  for (int i = 0; i < 1000; i++) {
-    char key_buf[32];
-    snprintf(key_buf, sizeof(key_buf), "item_%d",
-             Helper::next_int(values_size));
-    std::string key(key_buf);
-
-    auto value = cache.get(key);
-    if (value.has_value()) {
-      hits++;
-      char val_buf[32];
-      snprintf(val_buf, sizeof(val_buf), "updated_%d", iteration_id);
-      cache.put(key, std::string(val_buf));
-    } else {
-      misses++;
-      char val_buf[32];
-      snprintf(val_buf, sizeof(val_buf), "new_%d", iteration_id);
-      cache.put(key, std::string(val_buf));
-    }
-  }
-}
-
-uint32_t CacheSimulation::checksum() {
-  uint32_t result = result_val;
-  result = (result << 5) + hits;
-  result = (result << 5) + misses;
-  result = (result << 5) + static_cast<uint32_t>(cache.size());
-  return result;
-}
-
-CalculatorAst::Parser::Parser(const std::string &input_str)
-    : input(input_str), pos(0), len(input_str.size()) {
-  current_char = len > 0 ? input[0] : CHAR_EOF;
-}
-
-void CalculatorAst::Parser::advance() {
-  pos++;
-  if (pos >= len) {
-    current_char = CHAR_EOF;
-  } else {
-    current_char = input[pos];
-  }
-}
-
-void CalculatorAst::Parser::skip_whitespace() {
-  while (is_whitespace(current_char))
-    advance();
-}
-
-CalculatorAst::Node CalculatorAst::Parser::parse_number() {
-  int64_t v = 0;
-  while (is_digit(current_char)) {
-    v = v * 10 + (current_char - CHAR_ZERO);
-    advance();
-  }
-  return Node(Number{v});
-}
-
-CalculatorAst::Node CalculatorAst::Parser::parse_variable() {
-  size_t start = pos;
-  while (is_letter(current_char) || is_digit(current_char))
-    advance();
-  std::string var_name = input.substr(start, pos - start);
-
-  skip_whitespace();
-  if (current_char == CHAR_EQUALS) {
-    advance();
-    auto expr = parse_expression();
-    return Node(std::make_unique<Assignment>(var_name, std::move(expr)));
-  }
-  return Node(Variable{var_name});
-}
-
-CalculatorAst::Node CalculatorAst::Parser::parse_factor() {
-  skip_whitespace();
-
-  if (is_digit(current_char))
-    return parse_number();
-  if (is_letter(current_char))
-    return parse_variable();
-  if (current_char == CHAR_LPAREN) {
-    advance();
-    auto node = parse_expression();
-    skip_whitespace();
-    if (current_char == CHAR_RPAREN)
-      advance();
-    return node;
-  }
-  advance();
-  return Node(Number{0});
-}
-
-CalculatorAst::Node CalculatorAst::Parser::parse_term() {
-  auto node = parse_factor();
-
-  while (true) {
-    skip_whitespace();
-
-    if (current_char == CHAR_STAR || current_char == CHAR_SLASH ||
-        current_char == CHAR_PERCENT) {
-      char op = current_char;
-      advance();
-      auto right = parse_factor();
-      node = Node(
-          std::make_unique<BinaryOp>(op, std::move(node), std::move(right)));
-    } else
-      break;
-  }
-  return node;
-}
-
-CalculatorAst::Node CalculatorAst::Parser::parse_expression() {
-  auto node = parse_term();
-
-  while (true) {
-    skip_whitespace();
-
-    if (current_char == CHAR_PLUS || current_char == CHAR_MINUS) {
-      char op = current_char;
-      advance();
-      auto right = parse_term();
-      node = Node(
-          std::make_unique<BinaryOp>(op, std::move(node), std::move(right)));
-    } else
-      break;
-  }
-  return node;
-}
-
-std::vector<CalculatorAst::Node> CalculatorAst::Parser::parse() {
-  expressions.clear();
-
-  while (current_char != CHAR_EOF) {
-    skip_whitespace();
-    if (current_char == CHAR_EOF)
-      break;
-
-    expressions.push_back(parse_expression());
-
-    skip_whitespace();
-    while (current_char == CHAR_NEWLINE) {
-      advance();
-      skip_whitespace();
-    }
-  }
-  return std::move(expressions);
-}
-
-CalculatorAst::CalculatorAst() : result_val(0), n(config_val("operations")) {}
-
-std::string CalculatorAst::name() const { return "LA::Calculator::Ast"; }
-
-std::string CalculatorAst::generate_random_program(int64_t n) {
-  std::ostringstream os;
-  os << "v0 = 1\n";
-  for (int i = 0; i < 10; i++) {
-    int v = i + 1;
-    os << "v" << v << " = v" << (v - 1) << " + " << v << "\n";
-  }
-  for (int64_t i = 0; i < n; i++) {
-    int v = static_cast<int>(i + 10);
-    os << "v" << v << " = v" << (v - 1) << " + ";
-    switch (Helper::next_int(10)) {
-    case 0:
-      os << "(v" << (v - 1) << " / 3) * 4 - " << i << " / (3 + (18 - v"
-         << (v - 2) << ")) % v" << (v - 3) << " + 2 * ((9 - v" << (v - 6)
-         << ") * (v" << (v - 5) << " + 7))";
-      break;
-    case 1:
-      os << "v" << (v - 1) << " + (v" << (v - 2) << " + v" << (v - 3) << ") * v"
-         << (v - 4) << " - (v" << (v - 5) << " / v" << (v - 6) << ")";
-      break;
-    case 2:
-      os << "(3789 - (((v" << (v - 7) << ")))) + 1";
-      break;
-    case 3:
-      os << "4/2 * (1-3) + v" << (v - 9) << "/v" << (v - 5);
-      break;
-    case 4:
-      os << "1+2+3+4+5+6+v" << (v - 1);
-      break;
-    case 5:
-      os << "(99999 / v" << (v - 3) << ")";
-      break;
-    case 6:
-      os << "0 + 0 - v" << (v - 8);
-      break;
-    case 7:
-      os << "((((((((((v" << (v - 6) << ")))))))))) * 2";
-      break;
-    case 8:
-      os << i << " * (v" << (v - 1) << "%6)%7";
-      break;
-    case 9:
-      os << "(1)/(0-v" << (v - 5) << ") + (v" << (v - 7) << ")";
-      break;
-    }
-    os << "\n";
-  }
-  return os.str();
-}
-
-void CalculatorAst::prepare() { text = generate_random_program(n); }
-
-void CalculatorAst::run(int iteration_id) {
-  (void)iteration_id;
-  Parser parser(text);
-  expressions = parser.parse();
-  result_val += expressions.size();
-  if (!expressions.empty() &&
-      std::holds_alternative<std::unique_ptr<Assignment>>(
-          expressions.back().data)) {
-    auto &assign =
-        *std::get<std::unique_ptr<Assignment>>(expressions.back().data);
-    result_val += Helper::checksum(assign.var);
-  }
-}
-
-uint32_t CalculatorAst::checksum() { return result_val; }
-
-int64_t CalculatorInterpreter::Interpreter::simple_div(int64_t a, int64_t b) {
-  if (b == 0)
-    return 0;
-  if (a == INT64_MIN && b == -1)
-    return INT64_MIN;
-  return a / b;
-}
-
-int64_t CalculatorInterpreter::Interpreter::simple_mod(int64_t a, int64_t b) {
-  if (b == 0)
-    return 0;
-  if (a == INT64_MIN && b == -1)
-    return 0;
-  return a % b;
-}
-
-int64_t CalculatorInterpreter::Interpreter::Evaluator::operator()(
-    const CalculatorAst::Number &n) const {
-  return n.value;
-}
-
-int64_t CalculatorInterpreter::Interpreter::Evaluator::operator()(
-    const CalculatorAst::Variable &v) const {
-  auto it = variables.find(v.name);
-  return (it != variables.end()) ? it->second : 0;
-}
-
-int64_t CalculatorInterpreter::Interpreter::Evaluator::operator()(
-    const std::unique_ptr<CalculatorAst::BinaryOp> &binop) const {
-  int64_t left = std::visit(*this, binop->left.data);
-  int64_t right = std::visit(*this, binop->right.data);
-  uint64_t uleft = static_cast<uint64_t>(left);
-  uint64_t uright = static_cast<uint64_t>(right);
-
-  switch (binop->op) {
-  case '+':
-    return static_cast<int64_t>(uleft + uright);
-  case '-':
-    return static_cast<int64_t>(uleft - uright);
-  case '*':
-    return static_cast<int64_t>(uleft * uright);
-  case '/':
-    return simple_div(left, right);
-  case '%':
-    return simple_mod(left, right);
-  default:
-    return 0;
-  }
-}
-
-int64_t CalculatorInterpreter::Interpreter::Evaluator::operator()(
-    const std::unique_ptr<CalculatorAst::Assignment> &assign) const {
-  int64_t value = std::visit(*this, assign->expr.data);
-  variables[assign->var] = value;
-  return value;
-}
-
-int64_t CalculatorInterpreter::Interpreter::run(
-    const std::vector<CalculatorAst::Node> &expressions) {
-  int64_t result = 0;
-  Evaluator evaluator(variables);
-  for (const auto &expr : expressions)
-    result = std::visit(evaluator, expr.data);
-  return result;
-}
-
-CalculatorInterpreter::CalculatorInterpreter() : result_val(0) {
-  n = config_val("operations");
-}
-
-std::string CalculatorInterpreter::name() const {
-  return "LA::Calculator::Interpreter";
-}
-
-void CalculatorInterpreter::prepare() {
-  CalculatorAst ca;
-  ca.n = n;
-  ca.prepare();
-  ca.run(0);
-  ast = ca.take_ast();
-}
-
-void CalculatorInterpreter::run(int iteration_id) {
-  (void)iteration_id;
-  Interpreter interpreter;
-  int64_t result = interpreter.run(ast);
-  result_val += result;
-}
-
-uint32_t CalculatorInterpreter::checksum() { return result_val; }
-
-std::vector<uint8_t> generate_test_data(int64_t size) {
-  const char *pattern = "ABRACADABRA";
-  size_t pattern_len = strlen(pattern);
-  std::vector<uint8_t> data(static_cast<size_t>(size));
-
-  for (int64_t i = 0; i < size; i++) {
-    data[static_cast<size_t>(i)] = pattern[i % pattern_len];
-  }
-
-  return data;
-}
-
-BWTEncode::BWTEncode()
-    : size_val(config_val("size")), bwt_result({}, 0), result_val(0) {}
-
-std::string BWTEncode::name() const { return "LA::Compress::BWTEncode"; }
-
-void BWTEncode::prepare() { test_data = generate_test_data(size_val); }
-
-BWTEncode::BWTResult
-BWTEncode::bwt_transform(const std::vector<uint8_t> &input) {
-  size_t n = input.size();
-  if (n == 0)
-    return BWTResult({}, 0);
-
-  int32_t counts[256] = {0};
-  for (uint8_t byte : input)
-    counts[byte]++;
-
-  int32_t positions[256] = {0};
-  int32_t total = 0;
-  for (int i = 0; i < 256; i++) {
-    positions[i] = total;
-    total += counts[i];
-  }
-
-  std::vector<size_t> sa(n);
-  int32_t temp_counts[256] = {0};
-  for (size_t i = 0; i < n; i++) {
-    uint8_t byte = input[i];
-    size_t pos = positions[byte] + temp_counts[byte];
-    sa[pos] = i;
-    temp_counts[byte]++;
-  }
-
-  if (n > 1) {
-    std::vector<int32_t> rank(n, 0);
-    int32_t current_rank = 0;
-    uint8_t prev_char = input[sa[0]];
-
-    for (size_t i = 0; i < n; i++) {
-      size_t idx = sa[i];
-      uint8_t curr_char = input[idx];
-      if (curr_char != prev_char) {
-        current_rank++;
-        prev_char = curr_char;
-      }
-      rank[idx] = current_rank;
-    }
-
-    size_t k = 1;
-    while (k < n) {
-      std::vector<std::pair<int32_t, int32_t>> pairs(n);
-      for (size_t i = 0; i < n; i++)
-        pairs[i] = {rank[i], rank[(i + k) % n]};
-
-      std::sort(sa.begin(), sa.end(), [&pairs](size_t a, size_t b) {
-        const auto &pa = pairs[a];
-        const auto &pb = pairs[b];
-        return pa.first != pb.first ? pa.first < pb.first
-                                    : pa.second < pb.second;
-      });
-
-      std::vector<int32_t> new_rank(n, 0);
-      new_rank[sa[0]] = 0;
-      for (size_t i = 1; i < n; i++)
-        new_rank[sa[i]] =
-            new_rank[sa[i - 1]] + (pairs[sa[i - 1]] != pairs[sa[i]] ? 1 : 0);
-
-      rank = std::move(new_rank);
-      k *= 2;
-    }
-  }
-
-  std::vector<uint8_t> transformed(n);
-  int32_t original_idx = 0;
-
-  for (size_t i = 0; i < n; i++) {
-    size_t suffix = sa[i];
-    if (suffix == 0) {
-      transformed[i] = input[n - 1];
-      original_idx = static_cast<int32_t>(i);
-    } else {
-      transformed[i] = input[suffix - 1];
-    }
-  }
-
-  return BWTResult(std::move(transformed), original_idx);
-}
-
-void BWTEncode::run(int iteration_id) {
-  (void)iteration_id;
-  bwt_result = bwt_transform(test_data);
-  result_val += static_cast<uint32_t>(bwt_result.transformed.size());
-}
-
-uint32_t BWTEncode::checksum() { return result_val; }
-
-BWTDecode::BWTDecode()
-    : size_val(config_val("size")), bwt_result({}, 0), result_val(0) {}
-
-std::string BWTDecode::name() const { return "LA::Compress::BWTDecode"; }
-
-void BWTDecode::prepare() {
-  BWTEncode encoder;
-  encoder.size_val = size_val;
-  encoder.prepare();
-  encoder.run(0);
-  test_data = encoder.test_data;
-  bwt_result = encoder.bwt_result;
-}
-
-std::vector<uint8_t>
-BWTDecode::bwt_inverse(const BWTEncode::BWTResult &bwt_result) {
-  const auto &bwt = bwt_result.transformed;
-  size_t n = bwt.size();
-  if (n == 0)
-    return {};
-
-  int32_t counts[256] = {0};
-  for (uint8_t byte : bwt)
-    counts[byte]++;
-
-  int32_t positions[256] = {0};
-  int32_t total = 0;
-  for (int i = 0; i < 256; i++) {
-    positions[i] = total;
-    total += counts[i];
-  }
-
-  std::vector<size_t> next(n, 0);
-  int32_t temp_counts[256] = {0};
-
-  for (size_t i = 0; i < n; i++) {
-    uint8_t byte = bwt[i];
-    size_t pos = static_cast<size_t>(positions[byte] + temp_counts[byte]);
-    next[pos] = i;
-    temp_counts[byte]++;
-  }
-
-  std::vector<uint8_t> result(n);
-  size_t idx = static_cast<size_t>(bwt_result.original_idx);
-
-  for (size_t i = 0; i < n; i++) {
-    idx = next[idx];
-    result[i] = bwt[idx];
-  }
-
-  return result;
-}
-
-void BWTDecode::run(int iteration_id) {
-  (void)iteration_id;
-  inverted = bwt_inverse(bwt_result);
-  result_val += static_cast<uint32_t>(inverted.size());
-}
-
-uint32_t BWTDecode::checksum() {
-  if (inverted == test_data)
-    result_val += 100000;
-  return result_val;
-}
-
-HuffEncode::HuffEncode()
-    : size_val(config_val("size")), encoded({}, 0, {}), result_val(0) {}
-
-std::string HuffEncode::name() const { return "LA::Compress::HuffEncode"; }
-
-void HuffEncode::prepare() { test_data = generate_test_data(size_val); }
-
-std::shared_ptr<HuffEncode::HuffmanNode>
-HuffEncode::build_huffman_tree(const std::vector<int32_t> &frequencies) {
-  std::vector<std::shared_ptr<HuffmanNode>> nodes;
-  for (int i = 0; i < 256; i++)
-    if (frequencies[i] > 0)
-      nodes.push_back(std::make_shared<HuffmanNode>(frequencies[i],
-                                                    static_cast<uint8_t>(i)));
-
-  std::sort(nodes.begin(), nodes.end(), [](const auto &a, const auto &b) {
-    return a->frequency < b->frequency;
-  });
-
-  if (nodes.size() == 1) {
-    auto node = nodes[0];
-    auto root = std::make_shared<HuffmanNode>(node->frequency, 0, false);
-    root->left = node;
-    root->right = std::make_shared<HuffmanNode>(0, 0);
-    return root;
-  }
-
-  while (nodes.size() > 1) {
-    auto left = nodes[0], right = nodes[1];
-    nodes.erase(nodes.begin());
-    nodes.erase(nodes.begin());
-    auto parent = std::make_shared<HuffmanNode>(
-        left->frequency + right->frequency, 0, false);
-    parent->left = left;
-    parent->right = right;
-    auto pos = std::lower_bound(nodes.begin(), nodes.end(), parent,
-                                [](const auto &n, const auto &p) {
-                                  return n->frequency < p->frequency;
-                                });
-    nodes.insert(pos, parent);
-  }
-  return nodes[0];
-}
-
-void HuffEncode::build_huffman_codes(const std::shared_ptr<HuffmanNode> &node,
-                                     int32_t code, int32_t length,
-                                     HuffmanCodes &codes) {
-  if (node->is_leaf) {
-    if (length > 0 || node->byte_val != 0) {
-      int idx = node->byte_val;
-      codes.code_lengths[idx] = length;
-      codes.codes[idx] = code;
-    }
-  } else {
-    if (node->left)
-      build_huffman_codes(node->left, code << 1, length + 1, codes);
-    if (node->right)
-      build_huffman_codes(node->right, (code << 1) | 1, length + 1, codes);
-  }
-}
-
-HuffEncode::EncodedResult
-HuffEncode::huffman_encode(const std::vector<uint8_t> &data,
-                           const HuffmanCodes &codes,
-                           const std::vector<int32_t> &frequencies) {
-  std::vector<uint8_t> result;
-  result.reserve(data.size() * 2);
-  uint8_t current_byte = 0;
-  int32_t bit_pos = 0, total_bits = 0;
-
-  for (uint8_t byte : data) {
-    int idx = byte;
-    int32_t code = codes.codes[idx], length = codes.code_lengths[idx];
-    for (int i = length - 1; i >= 0; i--) {
-      if ((code & (1 << i)) != 0)
-        current_byte |= 1 << (7 - bit_pos);
-      bit_pos++;
-      total_bits++;
-      if (bit_pos == 8) {
-        result.push_back(current_byte);
-        current_byte = 0;
-        bit_pos = 0;
-      }
-    }
-  }
-  if (bit_pos > 0)
-    result.push_back(current_byte);
-  return EncodedResult(std::move(result), total_bits, frequencies);
-}
-
-void HuffEncode::run(int iteration_id) {
-  (void)iteration_id;
-  std::vector<int32_t> frequencies(256, 0);
-  for (uint8_t byte : test_data)
-    frequencies[byte]++;
-  auto tree = build_huffman_tree(frequencies);
-  HuffmanCodes codes;
-  build_huffman_codes(tree, 0, 0, codes);
-  encoded = huffman_encode(test_data, codes, frequencies);
-  result_val += static_cast<uint32_t>(encoded.data.size());
-}
-
-uint32_t HuffEncode::checksum() { return result_val; }
-
-HuffDecode::HuffDecode()
-    : size_val(config_val("size")), encoded({}, 0, {}), result_val(0) {}
-
-std::string HuffDecode::name() const { return "LA::Compress::HuffDecode"; }
-
-void HuffDecode::prepare() {
-  test_data = generate_test_data(size_val);
-  HuffEncode encoder;
-  encoder.size_val = size_val;
-  encoder.prepare();
-  encoder.run(0);
-  encoded = encoder.encoded;
-}
-
-std::vector<uint8_t>
-HuffDecode::huffman_decode(const std::vector<uint8_t> &encoded,
-                           const std::shared_ptr<HuffEncode::HuffmanNode> &root,
-                           int32_t bit_count) {
-  std::vector<uint8_t> result(bit_count);
-  size_t result_size = 0;
-  const HuffEncode::HuffmanNode *current_node = root.get();
-  int32_t bits_processed = 0;
-  size_t byte_index = 0;
-
-  while (bits_processed < bit_count && byte_index < encoded.size()) {
-    uint8_t byte_val = encoded[byte_index++];
-    for (int bit_pos = 7; bit_pos >= 0 && bits_processed < bit_count;
-         bit_pos--) {
-      bool bit = ((byte_val >> bit_pos) & 1) == 1;
-      current_node = bit ? current_node->right.get() : current_node->left.get();
-      bits_processed++;
-      if (current_node->is_leaf) {
-        result[result_size++] = current_node->byte_val;
-        current_node = root.get();
-      }
-    }
-  }
-  result.resize(result_size);
-  return result;
-}
-
-void HuffDecode::run(int iteration_id) {
-  (void)iteration_id;
-  auto tree = HuffEncode::build_huffman_tree(encoded.frequencies);
-  decoded = huffman_decode(encoded.data, tree, encoded.bit_count);
-  result_val += static_cast<uint32_t>(decoded.size());
-}
-
-uint32_t HuffDecode::checksum() {
-  uint32_t res = result_val;
-  if (decoded == test_data)
-    res += 100000;
-  return res;
-}
-
-ArithEncode::ArithEncode() { size_val = config_val("size"); }
-
-std::string ArithEncode::name() const { return "LA::Compress::ArithEncode"; }
-
-void ArithEncode::prepare() { test_data = generate_test_data(size_val); }
-
-ArithEncode::ArithFreqTable::ArithFreqTable(
-    const std::vector<int32_t> &frequencies)
-    : total(0), low(256, 0), high(256, 0) {
-  for (int32_t f : frequencies)
-    total += f;
-  int32_t cum = 0;
-  for (int i = 0; i < 256; i++) {
-    low[i] = cum;
-    cum += frequencies[i];
-    high[i] = cum;
-  }
-}
-
-void ArithEncode::BitOutputStream::write_bit(int32_t bit) {
-  buffer = (buffer << 1) | (bit & 1);
-  bit_pos++;
-  bits_written++;
-  if (bit_pos == 8) {
-    bytes.push_back(buffer);
-    buffer = 0;
-    bit_pos = 0;
-  }
-}
-
-std::vector<uint8_t> ArithEncode::BitOutputStream::flush() {
-  if (bit_pos > 0) {
-    buffer <<= (8 - bit_pos);
-    bytes.push_back(buffer);
-  }
-  return bytes;
-}
-
-void ArithEncode::BitOutputStream::clear() {
-  buffer = 0;
-  bit_pos = 0;
-  bytes.clear();
-  bits_written = 0;
-}
-
-ArithEncode::ArithEncodedResult
-ArithEncode::arith_encode(const std::vector<uint8_t> &data) {
-  std::vector<int32_t> frequencies(256, 0);
-  for (uint8_t byte : data)
-    frequencies[byte]++;
-  ArithFreqTable freq_table(frequencies);
-  uint64_t low = 0, high = 0xFFFFFFFF;
-  int32_t pending = 0;
-  BitOutputStream output;
-
-  for (uint8_t byte : data) {
-    int32_t idx = byte;
-    uint64_t range = high - low + 1;
-    high = low + (range * freq_table.high[idx] / freq_table.total) - 1;
-    low = low + (range * freq_table.low[idx] / freq_table.total);
-
-    while (true) {
-      if (high < 0x80000000) {
-        output.write_bit(0);
-        for (int i = 0; i < pending; i++)
-          output.write_bit(1);
-        pending = 0;
-      } else if (low >= 0x80000000) {
-        output.write_bit(1);
-        for (int i = 0; i < pending; i++)
-          output.write_bit(0);
-        pending = 0;
-        low -= 0x80000000;
-        high -= 0x80000000;
-      } else if (low >= 0x40000000 && high < 0xC0000000) {
-        pending++;
-        low -= 0x40000000;
-        high -= 0x40000000;
-      } else
-        break;
-      low <<= 1;
-      high = (high << 1) | 1;
-      high &= 0xFFFFFFFF;
-    }
-  }
-
-  pending++;
-  if (low < 0x40000000) {
-    output.write_bit(0);
-    for (int i = 0; i < pending; i++)
-      output.write_bit(1);
-  } else {
-    output.write_bit(1);
-    for (int i = 0; i < pending; i++)
-      output.write_bit(0);
-  }
-
-  return ArithEncodedResult(output.flush(), output.get_bits_written(),
-                            frequencies);
-}
-
-void ArithEncode::run(int iteration_id) {
-  (void)iteration_id;
-  encoded = arith_encode(test_data);
-  result_val += static_cast<uint32_t>(encoded.data.size());
-}
-
-uint32_t ArithEncode::checksum() { return result_val; }
-
-ArithDecode::ArithDecode() : size_val(config_val("size")), result_val(0) {}
-
-std::string ArithDecode::name() const { return "LA::Compress::ArithDecode"; }
-
-void ArithDecode::prepare() {
-  test_data = generate_test_data(size_val);
-  ArithEncode encoder;
-  encoder.size_val = size_val;
-  encoder.prepare();
-  encoder.run(0);
-  encoded = encoder.encoded;
-}
-
-ArithDecode::BitInputStream::BitInputStream(const std::vector<uint8_t> &b)
-    : bytes(b) {
-  if (!bytes.empty())
-    current_byte = bytes[0];
-}
-
-int32_t ArithDecode::BitInputStream::read_bit() {
-  if (bit_pos == 8) {
-    byte_pos++;
-    bit_pos = 0;
-    current_byte = byte_pos < bytes.size() ? bytes[byte_pos] : 0;
-  }
-  int32_t bit = (current_byte >> (7 - bit_pos)) & 1;
-  bit_pos++;
-  return bit;
-}
-
-std::vector<uint8_t>
-ArithDecode::arith_decode(const ArithEncode::ArithEncodedResult &encoded) {
-  const auto &frequencies = encoded.frequencies;
-  int32_t total = 0;
-  for (int32_t f : frequencies)
-    total += f;
-  int32_t data_size = total;
-
-  std::array<int32_t, 256> low_table = {0}, high_table = {0};
-  int32_t cum = 0;
-  for (int i = 0; i < 256; i++) {
-    low_table[i] = cum;
-    cum += frequencies[i];
-    high_table[i] = cum;
-  }
-
-  std::vector<uint8_t> result(data_size);
-  BitInputStream input(encoded.data);
-
-  uint64_t value = 0;
-  for (int i = 0; i < 32; i++)
-    value = (value << 1) | input.read_bit();
-
-  uint64_t low = 0, high = 0xFFFFFFFF;
-
-  for (int32_t j = 0; j < data_size; j++) {
-    uint64_t range = high - low + 1;
-    uint64_t scaled = ((value - low + 1) * total - 1) / range;
-
-    auto it = std::upper_bound(high_table.begin(), high_table.end(), scaled);
-    uint8_t symbol = std::distance(high_table.begin(), it);
-    result[j] = symbol;
-
-    high = low + (range * high_table[symbol] / total) - 1;
-    low = low + (range * low_table[symbol] / total);
-
-    while (true) {
-      if (high < 0x80000000) {
-      } else if (low >= 0x80000000) {
-        value -= 0x80000000;
-        low -= 0x80000000;
-        high -= 0x80000000;
-      } else if (low >= 0x40000000 && high < 0xC0000000) {
-        value -= 0x40000000;
-        low -= 0x40000000;
-        high -= 0x40000000;
-      } else
-        break;
-      low <<= 1;
-      high = (high << 1) | 1;
-      value = (value << 1) | input.read_bit();
-    }
-  }
-  return result;
-}
-
-void ArithDecode::run(int iteration_id) {
-  (void)iteration_id;
-  decoded = arith_decode(encoded);
-  result_val += static_cast<uint32_t>(decoded.size());
-}
-
-uint32_t ArithDecode::checksum() {
-  if (decoded == test_data)
-    result_val += 100000;
-  return result_val;
-}
-
-LZWEncode::LZWEncode() : size_val(config_val("size")), result_val(0) {}
-
-std::string LZWEncode::name() const { return "LA::Compress::LZWEncode"; }
-
-void LZWEncode::prepare() { test_data = generate_test_data(size_val); }
-
-LZWEncode::LZWResult LZWEncode::lzw_encode(const std::vector<uint8_t> &input) {
-  if (input.empty())
-    return LZWResult();
-
-  std::unordered_map<std::string, int32_t> dict;
-  dict.reserve(4096);
-  for (int i = 0; i < 256; i++)
-    dict[std::string(1, static_cast<char>(i))] = i;
-
-  int32_t next_code = 256;
-  std::vector<uint8_t> result;
-  result.reserve(input.size() * 2);
-  std::string current(1, static_cast<char>(input[0]));
-
-  for (size_t i = 1; i < input.size(); i++) {
-    char next_char(static_cast<char>(input[i]));
-    std::string new_str = current + next_char;
-    if (dict.find(new_str) != dict.end()) {
-      current = new_str;
-    } else {
-      int32_t code = dict[current];
-      result.push_back((code >> 8) & 0xFF);
-      result.push_back(code & 0xFF);
-      dict[new_str] = next_code++;
-      current = std::string(1, next_char);
-    }
-  }
-
-  int32_t code = dict[current];
-  result.push_back((code >> 8) & 0xFF);
-  result.push_back(code & 0xFF);
-  return LZWResult(result, next_code);
-}
-
-void LZWEncode::run(int iteration_id) {
-  (void)iteration_id;
-  encoded = lzw_encode(test_data);
-  result_val += static_cast<uint32_t>(encoded.data.size());
-}
-
-uint32_t LZWEncode::checksum() { return result_val; }
-
-LZWDecode::LZWDecode() : size_val(config_val("size")), result_val(0) {}
-
-std::string LZWDecode::name() const { return "LA::Compress::LZWDecode"; }
-
-void LZWDecode::prepare() {
-  test_data = generate_test_data(size_val);
-  LZWEncode encoder;
-  encoder.size_val = size_val;
-  encoder.prepare();
-  encoder.run(0);
-  encoded = encoder.encoded;
-}
-
-std::vector<uint8_t>
-LZWDecode::lzw_decode(const LZWEncode::LZWResult &encoded) {
-  if (encoded.data.empty())
-    return {};
-
-  std::vector<std::string> dict;
-  dict.reserve(4096);
-  for (int i = 0; i < 256; i++)
-    dict.emplace_back(1, static_cast<char>(i));
-
-  std::vector<uint8_t> result;
-  result.reserve(encoded.data.size() * 2);
-  const auto &data = encoded.data;
-  size_t pos = 0;
-
-  uint16_t high = data[pos], low = data[pos + 1];
-  int32_t old_code = (high << 8) | low;
-  pos += 2;
-
-  const std::string &old_str = dict[old_code];
-  result.insert(result.end(), old_str.begin(), old_str.end());
-  int32_t next_code = 256;
-
-  while (pos < data.size()) {
-    high = data[pos];
-    low = data[pos + 1];
-    int32_t new_code = (high << 8) | low;
-    pos += 2;
-
-    std::string new_str;
-    if (new_code < static_cast<int32_t>(dict.size())) {
-      new_str = dict[new_code];
-    } else if (new_code == next_code) {
-      new_str = dict[old_code] + dict[old_code][0];
-    } else {
-      return {};
-    }
-
-    result.insert(result.end(), new_str.begin(), new_str.end());
-    dict.emplace_back(dict[old_code] + new_str[0]);
-    next_code++;
-    old_code = new_code;
-  }
-  return result;
-}
-
-void LZWDecode::run(int iteration_id) {
-  (void)iteration_id;
-  decoded = lzw_decode(encoded);
-  result_val += static_cast<uint32_t>(decoded.size());
-}
-
-uint32_t LZWDecode::checksum() {
-  if (decoded == test_data)
-    result_val += 100000;
-  return result_val;
-}
-
-namespace csvm {
-
-inline std::string_view make_view(std::string_view data, size_t b, size_t e,
-                                  bool quoted) {
-  (void)quoted;
-  return data.substr(b, e - b);
-}
-
-static std::string_view trimmed(std::string_view s) {
-  size_t b = 0, e = s.size();
-  auto is_ws = [](char c) {
-    return c == ' ' || c == '\t' || c == '\r' || c == '\n';
-  };
-  while (b < e && is_ws(s[b]))
-    ++b;
-  while (e > b && is_ws(s[e - 1]))
-    --e;
-  return s.substr(b, e - b);
-}
-
-static size_t parse_record(std::string_view data, size_t pos,
-                           std::vector<std::string_view> &out, char delim = ',',
-                           char quote = '"') {
-  out.clear();
-  const size_t n = data.size();
-  size_t field_begin = pos;
-  bool in_quotes = false;
-  bool field_quoted = false;
-
-  while (pos < n) {
-    char c = data[pos];
-
-    if (in_quotes) {
-      if (c == quote) {
-        if (pos + 1 < n && data[pos + 1] == quote) {
-          pos += 2;
-          continue;
-        }
-        in_quotes = false;
-        ++pos;
-        continue;
-      }
-      ++pos;
-      continue;
-    }
-
-    if (c == quote && pos == field_begin) {
-      in_quotes = true;
-      field_quoted = true;
-      ++pos;
-      field_begin = pos;
-      continue;
-    }
-    if (c == delim) {
-      out.push_back(make_view(data, field_begin, pos, field_quoted));
-      field_quoted = false;
-      ++pos;
-      field_begin = pos;
-      continue;
-    }
-    if (c == '\n') {
-      out.push_back(make_view(data, field_begin, pos, field_quoted));
-      return pos + 1;
-    }
-    if (c == '\r' && pos + 1 < n && data[pos + 1] == '\n') {
-      out.push_back(make_view(data, field_begin, pos, field_quoted));
-      return pos + 2;
-    }
-    ++pos;
-  }
-
-  out.push_back(make_view(data, field_begin, pos, field_quoted));
-  return pos;
-}
-
-class Parser {
-public:
-  Parser(std::string_view data) : data_(data) {}
-
-  struct Row {
-    std::vector<std::string_view> fields;
-
-    std::vector<std::string_view> cells(size_t i0, size_t i1, size_t i2) const {
-      std::vector<std::string_view> r(3);
-      if (i0 < fields.size())
-        r[0] = fields[i0];
-      if (i1 < fields.size())
-        r[1] = fields[i1];
-      if (i2 < fields.size())
-        r[2] = fields[i2];
-      return r;
-    }
-  };
-
-  class iterator {
-  public:
-    iterator(const Parser *p, size_t pos) : p_(p), pos_(pos) {
-      if (pos_ < p_->data_.size()) {
-        pos_ = parse_record(p_->data_, pos_, row_.fields);
-        has_ = true;
-      } else {
-        has_ = false;
-      }
-    }
-    bool operator!=(const iterator &o) const { return has_ != o.has_; }
-    const Row &operator*() const { return row_; }
-    iterator &operator++() {
-      if (pos_ < p_->data_.size()) {
-        pos_ = parse_record(p_->data_, pos_, row_.fields);
-        has_ = true;
-      } else {
-        has_ = false;
-      }
-      return *this;
-    }
-
-  private:
-    const Parser *p_;
-    size_t pos_;
-    Row row_;
-    bool has_ = false;
-  };
-
-  iterator begin() const { return iterator(this, 0); }
-  iterator end() const { return iterator(this, data_.size()); }
-
-private:
-  std::string_view data_;
-};
-
-} // namespace csvm
-
-CsvParse::CsvParse() : rows(config_val("rows")), result_val(0) {}
-
-std::string CsvParse::name() const { return "LA::CSV::Parse"; }
-
-void CsvParse::prepare() {
-  std::ostringstream ss;
-  ss << std::fixed << std::setprecision(10);
-
-  for (int i = 0; i < rows; i++) {
-    char c = 'A' + (i % 26);
-    double x = Helper::next_float();
-    double z = Helper::next_float();
-    double y = Helper::next_float();
-    ss << '"' << "point " << c << "\\n, \"\"" << (i % 100) << "\"\"\"" << ','
-       << x << ',' << ',' << z << ',' << '"' << '['
-       << (i % 2 == 0 ? "true" : "false") << "\\n, " << (i % 100) << ']' << '"'
-       << ',' << y << '\n';
-  }
-
-  data = ss.str();
-}
-
-void CsvParse::run(int iteration_id) {
-  (void)iteration_id;
-  csvm::Parser parser(data);
-
-  std::vector<Point> points;
-
-  for (const auto &row : parser) {
-    auto cells = row.cells(1, 3, 5);
-
-    double x = std::stod(std::string(csvm::trimmed(cells[0])));
-    double z = std::stod(std::string(csvm::trimmed(cells[2])));
-    double y = std::stod(std::string(csvm::trimmed(cells[1])));
-
-    points.emplace_back(x, y, z);
-  }
-
-  if (points.empty())
-    return;
-
-  double x_sum = 0.0, y_sum = 0.0, z_sum = 0.0;
-  for (const auto &p : points) {
-    x_sum += p.x;
-    y_sum += p.y;
-    z_sum += p.z;
-  }
-
-  double len = static_cast<double>(points.size());
-  double x_avg = x_sum / len;
-  double y_avg = y_sum / len;
-  double z_avg = z_sum / len;
-
-  result_val += Helper::checksum_f64(x_avg) + Helper::checksum_f64(y_avg) +
-                Helper::checksum_f64(z_avg);
-}
-
-uint32_t CsvParse::checksum() { return result_val + Helper::checksum(data); }
-
-std::vector<std::pair<std::string, std::string>>
-generate_pair_strings(int64_t n, int64_t m) {
-  std::vector<std::pair<std::string, std::string>> pairs;
-  pairs.reserve(n);
-
-  for (int64_t i = 0; i < n; ++i) {
-    int len1 = Helper::next_int(m) + 4;
-    int len2 = Helper::next_int(m) + 4;
-
-    std::string str1, str2;
-    str1.reserve(len1);
-    str2.reserve(len2);
-
-    for (int j = 0; j < len1; ++j)
-      str1 += 'a' + Helper::next_int(10);
-    for (int j = 0; j < len2; ++j)
-      str2 += 'a' + Helper::next_int(10);
-
-    pairs.emplace_back(std::move(str1), std::move(str2));
-  }
-  return pairs;
-}
-
-Jaro::Jaro()
-    : count(config_val("count")), size(config_val("size")), result_val(0) {}
-
-void Jaro::prepare() { pairs = generate_pair_strings(count, size); }
-
-double Jaro::jaro(const std::string &s1, const std::string &s2) {
-  size_t len1 = s1.size();
-  size_t len2 = s2.size();
-
-  if (len1 == 0 || len2 == 0)
-    return 0.0;
-
-  size_t match_dist = std::max(len1, len2) / 2;
-  if (match_dist > 0)
-    match_dist -= 1;
-
-  std::vector<bool> s1_matches(len1, false);
-  std::vector<bool> s2_matches(len2, false);
-
-  int matches = 0;
-  for (size_t i = 0; i < len1; ++i) {
-    size_t start = i > match_dist ? i - match_dist : 0;
-    size_t end = std::min<size_t>(len2 - 1, i + match_dist);
-    for (size_t j = start; j <= end; ++j) {
-      if (!s2_matches[j] && s1[i] == s2[j]) {
-        s1_matches[i] = true;
-        s2_matches[j] = true;
-        matches++;
-        break;
-      }
-    }
-  }
-
-  if (matches == 0)
-    return 0.0;
-
-  int transpositions = 0;
-  size_t k = 0;
-  for (size_t i = 0; i < len1; ++i) {
-    if (s1_matches[i]) {
-      while (k < len2 && !s2_matches[k])
-        k++;
-      if (k < len2) {
-        if (s1[i] != s2[k])
-          transpositions++;
-        k++;
-      }
-    }
-  }
-  transpositions /= 2;
-
-  double m = static_cast<double>(matches);
-  volatile double jaro = (m / len1 + m / len2 + (m - transpositions) / m) / 3.0;
-  return jaro;
-}
-
-void Jaro::run(int iteration_id) {
-  (void)iteration_id;
-  for (const auto &pair : pairs)
-    result_val += static_cast<uint32_t>(jaro(pair.first, pair.second) * 1000);
-}
-
-uint32_t Jaro::checksum() { return result_val; }
-
-std::string Jaro::name() const { return "LA::Distance::Jaro"; }
-
-NGram::NGram()
-    : count(config_val("count")), size(config_val("size")), result_val(0) {}
-
-void NGram::prepare() { pairs = generate_pair_strings(count, size); }
-
-double NGram::ngram(const std::string &_s1, const std::string &_s2) {
-  const auto &s1 = _s1;
-  const auto &s2 = _s2;
-
-  std::unordered_map<uint32_t, int> grams1;
-  grams1.reserve(s1.size());
-
-  for (size_t i = 0; i <= s1.size() - 4; ++i) {
-    uint32_t gram = (static_cast<uint8_t>(s1[i]) << 24) |
-                    (static_cast<uint8_t>(s1[i + 1]) << 16) |
-                    (static_cast<uint8_t>(s1[i + 2]) << 8) |
-                    static_cast<uint8_t>(s1[i + 3]);
-    auto [it, inserted] = grams1.try_emplace(gram, 0);
-    it->second++;
-  }
-
-  std::unordered_map<uint32_t, int> grams2;
-  grams2.reserve(s2.size());
-  int intersection = 0;
-
-  for (size_t i = 0; i <= s2.size() - 4; ++i) {
-    uint32_t gram = (static_cast<uint8_t>(s2[i]) << 24) |
-                    (static_cast<uint8_t>(s2[i + 1]) << 16) |
-                    (static_cast<uint8_t>(s2[i + 2]) << 8) |
-                    static_cast<uint8_t>(s2[i + 3]);
-    auto [it2, inserted2] = grams2.try_emplace(gram, 0);
-    it2->second++;
-
-    auto it1 = grams1.find(gram);
-    if (it1 != grams1.end() && it2->second <= it1->second)
-      intersection++;
-  }
-
-  size_t total = grams1.size() + grams2.size();
-  return total > 0 ? static_cast<double>(intersection) / total : 0.0;
-}
-
-void NGram::run(int iteration_id) {
-  (void)iteration_id;
-  for (const auto &pair : pairs)
-    result_val += static_cast<uint32_t>(ngram(pair.first, pair.second) * 1000);
-}
-
-uint32_t NGram::checksum() { return result_val; }
-
-std::string NGram::name() const { return "LA::Distance::NGram"; }
-
-Fannkuchredux::Fannkuchredux() : n(config_val("n")), result_val(0) {}
-
-std::string Fannkuchredux::name() const { return "LA::CLBG::Fannkuchredux"; }
-
-std::pair<int, int> Fannkuchredux::fannkuchredux(int n) {
-  int perm1[32];
-  int perm[32];
-  int count[32];
-
-  if (n > 32)
-    n = 32;
-
-  std::iota(perm1, perm1 + n, 0);
-
-  int maxFlipsCount = 0, permCount = 0, checksum = 0;
-  int r = n;
-
-  while (true) {
-    while (r > 1) {
-      count[r - 1] = r;
-      r--;
-    }
-
-    std::copy(perm1, perm1 + n, perm);
-
-    int flipsCount = 0;
-    int k = perm[0];
-
-    while (k != 0) {
-      std::reverse(perm, perm + k + 1);
-      flipsCount++;
-      k = perm[0];
-    }
-
-    maxFlipsCount = std::max(maxFlipsCount, flipsCount);
-    checksum += (permCount % 2 == 0) ? flipsCount : -flipsCount;
-
-    while (true) {
-      if (r == n)
-        return {checksum, maxFlipsCount};
-
-      std::rotate(perm1, perm1 + 1, perm1 + r + 1);
-
-      count[r]--;
-      if (count[r] > 0)
-        break;
-      r++;
-    }
-    permCount++;
-  }
-}
-
-void Fannkuchredux::run(int iteration_id) {
-  (void)iteration_id;
-  auto [a, b] = fannkuchredux(static_cast<int>(n));
-  result_val += a * 100 + b;
-}
-
-uint32_t Fannkuchredux::checksum() { return result_val; }
-
-GameOfLife::Cell::Cell(bool alive) : alive(alive), next_state(false) {}
-
-void GameOfLife::Cell::add_neighbor(Cell *cell) { neighbors.push_back(cell); }
-
-void GameOfLife::Cell::compute_next_state() {
-  int alive_neighbors = 0;
-  for (Cell *neighbor : neighbors)
-    if (neighbor->alive)
-      alive_neighbors++;
-
-  if (alive)
-    next_state = (alive_neighbors == 2 || alive_neighbors == 3);
-  else
-    next_state = (alive_neighbors == 3);
-}
-
-void GameOfLife::Cell::update() { alive = next_state; }
-
-void GameOfLife::Cell::set_alive(bool state) { alive = state; }
-
-bool GameOfLife::Cell::is_alive() const { return alive; }
-
-GameOfLife::Grid::Grid(int w, int h) : width(w), height(h) {
-  cells.resize(height);
-  for (int y = 0; y < height; ++y) {
-    cells[y].reserve(width);
-    for (int x = 0; x < width; ++x) {
-      cells[y].emplace_back(false);
-    }
-  }
-  link_neighbors();
-}
-
-void GameOfLife::Grid::link_neighbors() {
-  for (int y = 0; y < height; ++y) {
-    for (int x = 0; x < width; ++x) {
-      Cell &cell = cells[y][x];
-      for (int dy = -1; dy <= 1; ++dy) {
-        for (int dx = -1; dx <= 1; ++dx) {
-          if (dx == 0 && dy == 0)
-            continue;
-          int ny = (y + dy + height) % height;
-          int nx = (x + dx + width) % width;
-          cell.add_neighbor(&cells[ny][nx]);
-        }
-      }
-    }
-  }
-}
-
-void GameOfLife::Grid::next_generation() {
-  for (auto &row : cells)
-    for (auto &cell : row)
-      cell.compute_next_state();
-  for (auto &row : cells)
-    for (auto &cell : row)
-      cell.update();
-}
-
-std::vector<std::vector<GameOfLife::Cell>> &GameOfLife::Grid::get_cells() {
-  return cells;
-}
-
-int GameOfLife::Grid::count_alive() const {
-  int count = 0;
-  for (const auto &row : cells)
-    for (const auto &cell : row)
-      if (cell.is_alive())
-        count++;
-  return count;
-}
-
-uint32_t GameOfLife::Grid::compute_hash() const {
-  constexpr uint32_t FNV_OFFSET_BASIS = 2166136261UL;
-  constexpr uint32_t FNV_PRIME = 16777619UL;
-  uint32_t hash = FNV_OFFSET_BASIS;
-  for (const auto &row : cells)
-    for (const auto &cell : row) {
-      uint32_t alive = cell.is_alive() ? 1U : 0U;
-      hash = (hash ^ alive) * FNV_PRIME;
-    }
-  return hash;
-}
-
-GameOfLife::GameOfLife()
-    : width(static_cast<int32_t>(config_val("w"))),
-      height(static_cast<int32_t>(config_val("h"))), grid(width, height) {}
-
-std::string GameOfLife::name() const { return "LA::Etc::GameOfLife"; }
-
-void GameOfLife::prepare() {
-  for (auto &row : grid.get_cells())
-    for (auto &cell : row)
-      if (Helper::next_float(1.0) < 0.1)
-        cell.set_alive(true);
-}
-
-void GameOfLife::run(int iteration_id) {
-  (void)iteration_id;
-  grid.next_generation();
-}
-
-uint32_t GameOfLife::checksum() {
-  uint32_t alive = static_cast<uint32_t>(grid.count_alive());
-  return grid.compute_hash() + alive;
-}
-
-GraphPathBenchmark::Graph::Graph(int vertices, int jumps, int jump_len)
-    : vertices(vertices), jumps(jumps), jump_len(jump_len), adj(vertices) {}
-
-void GraphPathBenchmark::Graph::add_edge(int u, int v) {
-  adj[u].push_back(v);
-  adj[v].push_back(u);
-}
-
-void GraphPathBenchmark::Graph::generate_random() {
-  for (int i = 1; i < vertices; i++) {
-    add_edge(i, i - 1);
-  }
-
-  for (int v = 0; v < vertices; v++) {
-    int num_jumps = Helper::next_int(jumps);
-    for (int j = 0; j < num_jumps; j++) {
-      int offset = Helper::next_int(jump_len) - jump_len / 2;
-      int u = v + offset;
-
-      if (u >= 0 && u < vertices && u != v) {
-        add_edge(v, u);
-      }
-    }
-  }
-}
-
-GraphPathBenchmark::GraphPathBenchmark() : result_val(0) {}
-
-void GraphPathBenchmark::prepare() {
-  int vertices = static_cast<int>(config_val("vertices"));
-  int jumps = static_cast<int>(config_val("jumps"));
-  int jump_len = static_cast<int>(config_val("jump_len"));
-  graph = std::make_unique<Graph>(vertices, jumps, jump_len);
-  graph->generate_random();
-}
-
-void GraphPathBenchmark::run(int iteration_id) {
-  (void)iteration_id;
-  result_val += test();
-}
-
-uint32_t GraphPathBenchmark::checksum() { return result_val; }
-
-std::string GraphPathBFS::name() const { return "LA::Graph::BFS"; }
-
-int GraphPathBFS::bfs_shortest_path(int start, int target) {
-  if (start == target)
-    return 0;
-
-  std::vector<uint8_t> visited(graph->vertices, 0);
-  std::queue<std::pair<int, int>> queue;
-
-  visited[start] = 1;
-  queue.push({start, 0});
-
-  while (!queue.empty()) {
-    auto [v, dist] = queue.front();
-    queue.pop();
-
-    for (int neighbor : graph->adj[v]) {
-      if (neighbor == target)
-        return dist + 1;
-      if (visited[neighbor] == 0) {
-        visited[neighbor] = 1;
-        queue.push({neighbor, dist + 1});
-      }
-    }
-  }
-  return -1;
-}
-
-int64_t GraphPathBFS::test() {
-  return bfs_shortest_path(0, graph->vertices - 1);
-}
-
-std::string GraphPathDFS::name() const { return "LA::Graph::DFS"; }
-
-int GraphPathDFS::dfs_shortest_path(int start, int target) {
-  if (start == target)
-    return 0;
-
-  std::vector<uint8_t> visited(graph->vertices, 0);
-  std::stack<std::pair<int, int>> stack;
-  int best_path = INT_MAX;
-
-  stack.push({start, 0});
-
-  while (!stack.empty()) {
-    auto [v, dist] = stack.top();
-    stack.pop();
-
-    if (visited[v] == 1 || dist >= best_path)
-      continue;
-    visited[v] = 1;
-
-    for (int neighbor : graph->adj[v]) {
-      if (neighbor == target) {
-        if (dist + 1 < best_path)
-          best_path = dist + 1;
-      } else if (visited[neighbor] == 0) {
-        stack.push({neighbor, dist + 1});
-      }
-    }
-  }
-  return (best_path == INT_MAX) ? -1 : best_path;
-}
-
-int64_t GraphPathDFS::test() {
-  return dfs_shortest_path(0, graph->vertices - 1);
-}
-
-std::string GraphPathAStar::name() const { return "LA::Graph::AStar"; }
-
-int GraphPathAStar::astar_shortest_path(int start, int target) {
-  if (start == target)
-    return 0;
-
-  int n = graph->vertices;
-
-  std::vector<int> g_score(n, INT_MAX);
-  std::vector<int> best_f(n, INT_MAX);
-
-  g_score[start] = 0;
-  int f_start = heuristic(start, target);
-  best_f[start] = f_start;
-
-  using QueueType =
-      std::priority_queue<Node, std::vector<Node>, std::greater<Node>>;
-  QueueType open_set;
-  open_set.push({start, f_start});
-
-  while (!open_set.empty()) {
-    Node current = open_set.top();
-    open_set.pop();
-
-    int current_vertex = current.vertex;
-
-    if (current_vertex == target)
-      return g_score[current_vertex];
-
-    for (int neighbor : graph->adj[current_vertex]) {
-      int tentative_g = g_score[current_vertex] + 1;
-
-      if (tentative_g < g_score[neighbor]) {
-        g_score[neighbor] = tentative_g;
-        int f_new = tentative_g + heuristic(neighbor, target);
-
-        if (f_new < best_f[neighbor]) {
-          best_f[neighbor] = f_new;
-          open_set.push({neighbor, f_new});
-        }
-      }
-    }
-  }
-
-  return -1;
-}
-
-int64_t GraphPathAStar::test() {
-  return astar_shortest_path(0, graph->vertices - 1);
-}
-
-static cJSON *config_root = nullptr;
-
-int64_t Helper::last = 42;
-
-void load_config(const std::string &json_str) {
-  if (config_root) {
-    cJSON_Delete(config_root);
-    config_root = nullptr;
-  }
-
-  config_root = cJSON_Parse(json_str.c_str());
-  if (!config_root) {
-    std::cerr << "Error parsing JSON config: "
-              << (cJSON_GetErrorPtr() ? cJSON_GetErrorPtr() : "unknown")
-              << std::endl;
-  }
-}
-
-bool config_has(const std::string &key) {
-  if (!config_root)
-    return false;
-
-  if (cJSON_IsObject(config_root)) {
-    return cJSON_GetObjectItemCaseSensitive(config_root, key.c_str()) !=
-           nullptr;
-  }
-
-  if (cJSON_IsArray(config_root)) {
-    cJSON *item = nullptr;
-    cJSON_ArrayForEach(item, config_root) {
-      cJSON *name = cJSON_GetObjectItemCaseSensitive(item, "name");
-      if (cJSON_IsString(name) &&
-          std::strcmp(name->valuestring, key.c_str()) == 0) {
-        return true;
-      }
-    }
-  }
-  return false;
-}
-
-std::vector<std::string> config_keys() {
-  std::vector<std::string> keys;
-  if (!config_root)
-    return keys;
-
-  if (cJSON_IsObject(config_root)) {
-    cJSON *item = nullptr;
-    cJSON_ArrayForEach(item, config_root) {
-      if (item->string)
-        keys.emplace_back(item->string);
-    }
-  } else if (cJSON_IsArray(config_root)) {
-    cJSON *item = nullptr;
-    cJSON_ArrayForEach(item, config_root) {
-      cJSON *name = cJSON_GetObjectItemCaseSensitive(item, "name");
-      if (cJSON_IsString(name))
-        keys.emplace_back(name->valuestring);
-    }
-  }
-  return keys;
-}
-
-int64_t Helper::config_i64(const std::string &class_name,
-                           const std::string &field_name) {
-  return ::config_i64(class_name, field_name);
-}
-
-std::string Helper::config_s(const std::string &class_name,
-                             const std::string &field_name) {
-  return ::config_s(class_name, field_name);
-}
-
-static cJSON *find_in_config(const std::string &key) {
-  if (!config_root)
-    return nullptr;
-
-  if (cJSON_IsObject(config_root)) {
-    return cJSON_GetObjectItemCaseSensitive(config_root, key.c_str());
-  }
-
-  if (cJSON_IsArray(config_root)) {
-    cJSON *item = nullptr;
-    cJSON_ArrayForEach(item, config_root) {
-      cJSON *name = cJSON_GetObjectItemCaseSensitive(item, "name");
-      if (cJSON_IsString(name) &&
-          std::strcmp(name->valuestring, key.c_str()) == 0) {
-        return item;
-      }
-    }
-  }
-  return nullptr;
-}
-
-int64_t config_i64(const std::string &key, const std::string &field) {
-  cJSON *class_obj = find_in_config(key);
-  if (!class_obj || !cJSON_IsObject(class_obj))
-    return 0;
-
-  cJSON *field_elem =
-      cJSON_GetObjectItemCaseSensitive(class_obj, field.c_str());
-  if (!field_elem)
-    return 0;
-
-  if (cJSON_IsNumber(field_elem)) {
-    return static_cast<int64_t>(field_elem->valuedouble);
-  }
-
-  if (cJSON_IsString(field_elem)) {
-    try {
-      return std::stoll(field_elem->valuestring);
-    } catch (...) {
-      return 0;
-    }
-  }
-
-  return 0;
-}
-
-std::string config_s(const std::string &key, const std::string &field) {
-  cJSON *class_obj = find_in_config(key);
-  if (!class_obj || !cJSON_IsObject(class_obj)) {
-    std::cerr << "Config not found for " << key << std::endl;
-    return "";
-  }
-
-  cJSON *field_elem =
-      cJSON_GetObjectItemCaseSensitive(class_obj, field.c_str());
-  if (!field_elem) {
-    std::cerr << "Field not found: " << field << std::endl;
-    return "";
-  }
-
-  if (cJSON_IsString(field_elem)) {
-    return std::string(field_elem->valuestring);
-  }
-  return "";
-}
-
-void Helper::reset() { last = 42; }
-
-int32_t Helper::next_int(int32_t max) {
-  last = (last * IA + IC) % IM;
-  return static_cast<int32_t>((last * max) / IM);
-}
-
-int32_t Helper::next_int(int32_t from, int32_t to) {
-  return next_int(to - from + 1) + from;
-}
-
-double Helper::next_float(double max) {
-  last = (last * IA + IC) % IM;
-  return max * static_cast<double>(last) / IM;
-}
-
-uint32_t Helper::checksum(const std::string &v) {
-  uint32_t hash = 5381;
-  for (char c : v) {
-    hash = ((hash << 5) + hash) + static_cast<uint8_t>(c);
-  }
-  return hash;
-}
-
-uint32_t Helper::checksum(const std::vector<uint8_t> &v) {
-  uint32_t hash = 5381;
-  for (uint8_t byte : v) {
-    hash = ((hash << 5) + hash) + byte;
-  }
-  return hash;
-}
-
-uint32_t Helper::checksum_f64(double v) {
-  std::ostringstream oss;
-  oss << std::fixed << std::setprecision(7) << v;
-  return Helper::checksum(oss.str());
-}
-
-uint32_t Helper::checksum_relaxed_f64(double v) {
-  if (std::isnan(v)) {
-    return 0x7FC00000;
-  }
-  if (std::isinf(v)) {
-    return v > 0 ? 0x7F800000 : 0xFF800000;
-  }
-
-  constexpr double kMaxSafe = 9007199254740992.0;
-  if (v > kMaxSafe) {
-    return static_cast<uint32_t>(std::numeric_limits<int64_t>::max());
-  }
-  if (v < -kMaxSafe) {
-    return static_cast<uint32_t>(std::numeric_limits<int64_t>::min());
-  }
-
-  if (v > 1000.0 || v < -1000.0) {
-    return static_cast<uint32_t>(static_cast<int64_t>(std::llround(v)));
-  }
-
-  constexpr uint32_t kSmallRangeSalt = 0x9E3779B9u;
-  auto scaled =
-      static_cast<uint32_t>(static_cast<int64_t>(std::llround(v * 1000.0)));
-  return scaled ^ kSmallRangeSalt;
-}
-
-double custom_round(double value, int32_t precision) {
-  if (std::isnan(value) || std::isinf(value)) {
-    return value;
-  }
-
-  double factor = std::pow(10.0, precision);
-  double scaled = value * factor;
-
-  double fraction = scaled - std::floor(scaled);
-
-  if (std::abs(fraction) < 0.5) {
-    return std::floor(scaled) / factor;
-  } else if (std::abs(fraction) > 0.5) {
-    return std::ceil(scaled) / factor;
-  } else {
-    return (std::round(scaled / 2.0) * 2.0) / factor;
-  }
-}
-
-std::string to_lower(const std::string &str) {
-  std::string result = str;
-  std::transform(result.begin(), result.end(), result.begin(),
-                 [](unsigned char c) { return std::tolower(c); });
-  return result;
-}
 
 extern "C" {
 // https://github.com/DaveGamble/cJSON/blob/master/cJSON.c
@@ -9080,6 +5015,4608 @@ CJSON_PUBLIC(void) cJSON_free(void *object) {
 // ------------------------------------------------------------------------------------------
 }
 
+// https://github.com/kokke/tiny-regex-c/blob/master/re.c
+// ------------------------------------------------------------------------------------------
+// This is free and unencumbered software released into the public domain.
+
+// Anyone is free to copy, modify, publish, use, compile, sell, or
+// distribute this software, either in source code form or as a compiled
+// binary, for any purpose, commercial or non-commercial, and by any
+// means.
+
+// In jurisdictions that recognize copyright laws, the author or authors
+// of this software dedicate any and all copyright interest in the
+// software to the public domain. We make this dedication for the benefit
+// of the public at large and to the detriment of our heirs and
+// successors. We intend this dedication to be an overt act of
+// relinquishment in perpetuity of all present and future rights to this
+// software under copyright law.
+
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+// EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+// MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
+// IN NO EVENT SHALL THE AUTHORS BE LIABLE FOR ANY CLAIM, DAMAGES OR
+// OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE,
+// ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
+// OTHER DEALINGS IN THE SOFTWARE.
+
+// For more information, please refer to <http://unlicense.org>
+
+/*
+ *
+ * Mini regex-module inspired by Rob Pike's regex code described in:
+ *
+ * http://www.cs.princeton.edu/courses/archive/spr09/cos333/beautiful.html
+ *
+ *
+ *
+ * Supports:
+ * ---------
+ *   '.'        Dot, matches any character
+ *   '^'        Start anchor, matches beginning of string
+ *   '$'        End anchor, matches end of string
+ *   '*'        Asterisk, match zero or more (greedy)
+ *   '+'        Plus, match one or more (greedy)
+ *   '?'        Question, match zero or one (non-greedy)
+ *   '[abc]'    Character class, match if one of {'a', 'b', 'c'}
+ *   '[^abc]'   Inverted class, match if NOT one of {'a', 'b', 'c'} -- NOTE:
+ * feature is currently broken!
+ *   '[a-zA-Z]' Character ranges, the character set of the ranges { a-z | A-Z }
+ *   '\s'       Whitespace, \t \f \r \n \v and spaces
+ *   '\S'       Non-whitespace
+ *   '\w'       Alphanumeric, [a-zA-Z0-9_]
+ *   '\W'       Non-alphanumeric
+ *   '\d'       Digits, [0-9]
+ *   '\D'       Non-digits
+ *
+ *
+ */
+
+/* Definitions: */
+
+#define MAX_REGEXP_OBJECTS 30 /* Max number of regex symbols in expression. */
+#define MAX_CHAR_CLASS_LEN 40 /* Max length of character-class buffer in.   */
+
+enum {
+  UNUSED,
+  DOT,
+  BEGIN,
+  END,
+  QUESTIONMARK,
+  STAR,
+  PLUS,
+  CHAR,
+  CHAR_CLASS,
+  INV_CHAR_CLASS,
+  DIGIT,
+  NOT_DIGIT,
+  ALPHA,
+  NOT_ALPHA,
+  WHITESPACE,
+  NOT_WHITESPACE,
+  /* BRANCH */
+};
+
+typedef struct regex_t {
+  unsigned char type; /* CHAR, STAR, etc.                      */
+  union {
+    unsigned char ch;   /*      the character itself             */
+    unsigned char *ccl; /*  OR  a pointer to characters in class */
+  } u;
+} regex_t;
+
+/* Private function declarations: */
+static int matchpattern(regex_t *pattern, const char *text, int *matchlength);
+static int matchcharclass(char c, const char *str);
+static int matchstar(regex_t p, regex_t *pattern, const char *text,
+                     int *matchlength);
+static int matchplus(regex_t p, regex_t *pattern, const char *text,
+                     int *matchlength);
+static int matchone(regex_t p, char c);
+static int matchdigit(char c);
+static int matchalpha(char c);
+static int matchwhitespace(char c);
+static int matchmetachar(char c, const char *str);
+static int matchrange(char c, const char *str);
+static int matchdot(char c);
+static int ismetachar(char c);
+
+/* Public functions: */
+int re_match(const char *pattern, const char *text, int *matchlength) {
+  return re_matchp(re_compile(pattern), text, matchlength);
+}
+
+int re_matchp(re_t pattern, const char *text, int *matchlength) {
+  *matchlength = 0;
+  if (pattern != 0) {
+    if (pattern[0].type == BEGIN) {
+      return ((matchpattern(&pattern[1], text, matchlength)) ? 0 : -1);
+    } else {
+      int idx = -1;
+
+      do {
+        idx += 1;
+
+        if (matchpattern(pattern, text, matchlength)) {
+          if (text[0] == '\0')
+            return -1;
+
+          return idx;
+        }
+      } while (*text++ != '\0');
+    }
+  }
+  return -1;
+}
+
+re_t re_compile(const char *pattern) {
+  /* The sizes of the two static arrays below substantiates the static RAM usage
+     of this module. MAX_REGEXP_OBJECTS is the max number of symbols in the
+     expression. MAX_CHAR_CLASS_LEN determines the size of buffer for chars in
+     all char-classes in the expression. */
+  static regex_t re_compiled[MAX_REGEXP_OBJECTS];
+  static unsigned char ccl_buf[MAX_CHAR_CLASS_LEN];
+  int ccl_bufidx = 1;
+
+  char c;    /* current char in pattern   */
+  int i = 0; /* index into pattern        */
+  int j = 0; /* index into re_compiled    */
+
+  while (pattern[i] != '\0' && (j + 1 < MAX_REGEXP_OBJECTS)) {
+    c = pattern[i];
+
+    switch (c) {
+    /* Meta-characters: */
+    case '^': {
+      re_compiled[j].type = BEGIN;
+    } break;
+    case '$': {
+      re_compiled[j].type = END;
+    } break;
+    case '.': {
+      re_compiled[j].type = DOT;
+    } break;
+    case '*': {
+      re_compiled[j].type = STAR;
+    } break;
+    case '+': {
+      re_compiled[j].type = PLUS;
+    } break;
+    case '?': {
+      re_compiled[j].type = QUESTIONMARK;
+    } break;
+      /*    case '|': {    re_compiled[j].type = BRANCH;          } break; <--
+       * not working properly */
+
+    /* Escaped character-classes (\s \w ...): */
+    case '\\': {
+      if (pattern[i + 1] != '\0') {
+        /* Skip the escape-char '\\' */
+        i += 1;
+        /* ... and check the next */
+        switch (pattern[i]) {
+        /* Meta-character: */
+        case 'd': {
+          re_compiled[j].type = DIGIT;
+        } break;
+        case 'D': {
+          re_compiled[j].type = NOT_DIGIT;
+        } break;
+        case 'w': {
+          re_compiled[j].type = ALPHA;
+        } break;
+        case 'W': {
+          re_compiled[j].type = NOT_ALPHA;
+        } break;
+        case 's': {
+          re_compiled[j].type = WHITESPACE;
+        } break;
+        case 'S': {
+          re_compiled[j].type = NOT_WHITESPACE;
+        } break;
+
+        /* Escaped character, e.g. '.' or '$' */
+        default: {
+          re_compiled[j].type = CHAR;
+          re_compiled[j].u.ch = pattern[i];
+        } break;
+        }
+      }
+      /* '\\' as last char in pattern -> invalid regular expression. */
+      /*
+              else
+              {
+                re_compiled[j].type = CHAR;
+                re_compiled[j].ch = pattern[i];
+              }
+      */
+    } break;
+
+    /* Character class: */
+    case '[': {
+      /* Remember where the char-buffer starts. */
+      int buf_begin = ccl_bufidx;
+
+      /* Look-ahead to determine if negated */
+      if (pattern[i + 1] == '^') {
+        re_compiled[j].type = INV_CHAR_CLASS;
+        i += 1; /* Increment i to avoid including '^' in the char-buffer */
+        if (pattern[i + 1] ==
+            0) /* incomplete pattern, missing non-zero char after '^' */
+        {
+          return 0;
+        }
+      } else {
+        re_compiled[j].type = CHAR_CLASS;
+      }
+
+      /* Copy characters inside [..] to buffer */
+      while ((pattern[++i] != ']') && (pattern[i] != '\0')) /* Missing ] */
+      {
+        if (pattern[i] == '\\') {
+          if (ccl_bufidx >= MAX_CHAR_CLASS_LEN - 1) {
+            // fputs("exceeded internal buffer!\n", stderr);
+            return 0;
+          }
+          if (pattern[i + 1] ==
+              0) /* incomplete pattern, missing non-zero char after '\\' */
+          {
+            return 0;
+          }
+          ccl_buf[ccl_bufidx++] = pattern[i++];
+        } else if (ccl_bufidx >= MAX_CHAR_CLASS_LEN) {
+          // fputs("exceeded internal buffer!\n", stderr);
+          return 0;
+        }
+        ccl_buf[ccl_bufidx++] = pattern[i];
+      }
+      if (ccl_bufidx >= MAX_CHAR_CLASS_LEN) {
+        /* Catches cases such as [00000000000000000000000000000000000000][ */
+        // fputs("exceeded internal buffer!\n", stderr);
+        return 0;
+      }
+      /* Null-terminate string end */
+      ccl_buf[ccl_bufidx++] = 0;
+      re_compiled[j].u.ccl = &ccl_buf[buf_begin];
+    } break;
+
+    /* Other characters: */
+    default: {
+      re_compiled[j].type = CHAR;
+      re_compiled[j].u.ch = c;
+    } break;
+    }
+    /* no buffer-out-of-bounds access on invalid patterns - see
+     * https://github.com/kokke/tiny-regex-c/commit/1a279e04014b70b0695fba559a7c05d55e6ee90b
+     */
+    if (pattern[i] == 0) {
+      return 0;
+    }
+
+    i += 1;
+    j += 1;
+  }
+  /* 'UNUSED' is a sentinel used to indicate end-of-pattern */
+  re_compiled[j].type = UNUSED;
+
+  return (re_t)re_compiled;
+}
+
+void re_print(regex_t *pattern) {
+  const char *types[] = {
+      "UNUSED",         "DOT",       "BEGIN", "END",        "QUESTIONMARK",
+      "STAR",           "PLUS",      "CHAR",  "CHAR_CLASS", "INV_CHAR_CLASS",
+      "DIGIT",          "NOT_DIGIT", "ALPHA", "NOT_ALPHA",  "WHITESPACE",
+      "NOT_WHITESPACE", "BRANCH"};
+
+  int i;
+  int j;
+  char c;
+  for (i = 0; i < MAX_REGEXP_OBJECTS; ++i) {
+    if (pattern[i].type == UNUSED) {
+      break;
+    }
+
+    printf("type: %s", types[pattern[i].type]);
+    if (pattern[i].type == CHAR_CLASS || pattern[i].type == INV_CHAR_CLASS) {
+      printf(" [");
+      for (j = 0; j < MAX_CHAR_CLASS_LEN; ++j) {
+        c = pattern[i].u.ccl[j];
+        if ((c == '\0') || (c == ']')) {
+          break;
+        }
+        printf("%c", c);
+      }
+      printf("]");
+    } else if (pattern[i].type == CHAR) {
+      printf(" '%c'", pattern[i].u.ch);
+    }
+    printf("\n");
+  }
+}
+
+/* Private functions: */
+static int matchdigit(char c) { return isdigit(c); }
+static int matchalpha(char c) { return isalpha(c); }
+static int matchwhitespace(char c) { return isspace(c); }
+static int matchalphanum(char c) {
+  return ((c == '_') || matchalpha(c) || matchdigit(c));
+}
+static int matchrange(char c, const char *str) {
+  return ((c != '-') && (str[0] != '\0') && (str[0] != '-') &&
+          (str[1] == '-') && (str[2] != '\0') &&
+          ((c >= str[0]) && (c <= str[2])));
+}
+static int matchdot(char c) {
+#if defined(RE_DOT_MATCHES_NEWLINE) && (RE_DOT_MATCHES_NEWLINE == 1)
+  (void)c;
+  return 1;
+#else
+  return c != '\n' && c != '\r';
+#endif
+}
+static int ismetachar(char c) {
+  return ((c == 's') || (c == 'S') || (c == 'w') || (c == 'W') || (c == 'd') ||
+          (c == 'D'));
+}
+
+static int matchmetachar(char c, const char *str) {
+  switch (str[0]) {
+  case 'd':
+    return matchdigit(c);
+  case 'D':
+    return !matchdigit(c);
+  case 'w':
+    return matchalphanum(c);
+  case 'W':
+    return !matchalphanum(c);
+  case 's':
+    return matchwhitespace(c);
+  case 'S':
+    return !matchwhitespace(c);
+  default:
+    return (c == str[0]);
+  }
+}
+
+static int matchcharclass(char c, const char *str) {
+  do {
+    if (matchrange(c, str)) {
+      return 1;
+    } else if (str[0] == '\\') {
+      /* Escape-char: increment str-ptr and match on next char */
+      str += 1;
+      if (matchmetachar(c, str)) {
+        return 1;
+      } else if ((c == str[0]) && !ismetachar(c)) {
+        return 1;
+      }
+    } else if (c == str[0]) {
+      if (c == '-') {
+        return ((str[-1] == '\0') || (str[1] == '\0'));
+      } else {
+        return 1;
+      }
+    }
+  } while (*str++ != '\0');
+
+  return 0;
+}
+
+static int matchone(regex_t p, char c) {
+  switch (p.type) {
+  case DOT:
+    return matchdot(c);
+  case CHAR_CLASS:
+    return matchcharclass(c, (const char *)p.u.ccl);
+  case INV_CHAR_CLASS:
+    return !matchcharclass(c, (const char *)p.u.ccl);
+  case DIGIT:
+    return matchdigit(c);
+  case NOT_DIGIT:
+    return !matchdigit(c);
+  case ALPHA:
+    return matchalphanum(c);
+  case NOT_ALPHA:
+    return !matchalphanum(c);
+  case WHITESPACE:
+    return matchwhitespace(c);
+  case NOT_WHITESPACE:
+    return !matchwhitespace(c);
+  default:
+    return (p.u.ch == c);
+  }
+}
+
+static int matchstar(regex_t p, regex_t *pattern, const char *text,
+                     int *matchlength) {
+  int prelen = *matchlength;
+  const char *prepoint = text;
+  while ((text[0] != '\0') && matchone(p, *text)) {
+    text++;
+    (*matchlength)++;
+  }
+  while (text >= prepoint) {
+    if (matchpattern(pattern, text--, matchlength))
+      return 1;
+    (*matchlength)--;
+  }
+
+  *matchlength = prelen;
+  return 0;
+}
+
+static int matchplus(regex_t p, regex_t *pattern, const char *text,
+                     int *matchlength) {
+  const char *prepoint = text;
+  while ((text[0] != '\0') && matchone(p, *text)) {
+    text++;
+    (*matchlength)++;
+  }
+  while (text > prepoint) {
+    if (matchpattern(pattern, text--, matchlength))
+      return 1;
+    (*matchlength)--;
+  }
+
+  return 0;
+}
+
+static int matchquestion(regex_t p, regex_t *pattern, const char *text,
+                         int *matchlength) {
+  if (p.type == UNUSED)
+    return 1;
+  if (matchpattern(pattern, text, matchlength))
+    return 1;
+  if (*text && matchone(p, *text++)) {
+    if (matchpattern(pattern, text, matchlength)) {
+      (*matchlength)++;
+      return 1;
+    }
+  }
+  return 0;
+}
+
+#if 0
+
+/* Recursive matching */
+static int matchpattern(regex_t* pattern, const char* text, int *matchlength)
+{
+  int pre = *matchlength;
+  if ((pattern[0].type == UNUSED) || (pattern[1].type == QUESTIONMARK))
+  {
+    return matchquestion(pattern[1], &pattern[2], text, matchlength);
+  }
+  else if (pattern[1].type == STAR)
+  {
+    return matchstar(pattern[0], &pattern[2], text, matchlength);
+  }
+  else if (pattern[1].type == PLUS)
+  {
+    return matchplus(pattern[0], &pattern[2], text, matchlength);
+  }
+  else if ((pattern[0].type == END) && pattern[1].type == UNUSED)
+  {
+    return text[0] == '\0';
+  }
+  else if ((text[0] != '\0') && matchone(pattern[0], text[0]))
+  {
+    (*matchlength)++;
+    return matchpattern(&pattern[1], text+1);
+  }
+  else
+  {
+    *matchlength = pre;
+    return 0;
+  }
+}
+
+#else
+
+/* Iterative matching */
+static int matchpattern(regex_t *pattern, const char *text, int *matchlength) {
+  int pre = *matchlength;
+  do {
+    if ((pattern[0].type == UNUSED) || (pattern[1].type == QUESTIONMARK)) {
+      return matchquestion(pattern[0], &pattern[2], text, matchlength);
+    } else if (pattern[1].type == STAR) {
+      return matchstar(pattern[0], &pattern[2], text, matchlength);
+    } else if (pattern[1].type == PLUS) {
+      return matchplus(pattern[0], &pattern[2], text, matchlength);
+    } else if ((pattern[0].type == END) && pattern[1].type == UNUSED) {
+      return (text[0] == '\0');
+    }
+    /*  Branching is not working properly
+        else if (pattern[1].type == BRANCH)
+        {
+          return (matchpattern(pattern, text) || matchpattern(&pattern[2],
+       text));
+        }
+    */
+    (*matchlength)++;
+  } while ((text[0] != '\0') && matchone(*pattern++, *text++));
+
+  *matchlength = pre;
+  return 0;
+}
+
+#endif
+
+// ------------------------------------------------------------------------------------------
+
+// TESTS START
+
+#undef isnan
+#undef isinf
+
+class Helper {
+public:
+  static void reset();
+  static int32_t next_int(int32_t max);
+  static int32_t next_int(int32_t from, int32_t to);
+  static double next_float(double max = 1.0);
+  static uint32_t checksum(const std::string &v);
+  static uint32_t checksum(const std::vector<uint8_t> &v);
+  static uint32_t checksum_f64(double v);
+  static uint32_t checksum_relaxed_f64(double v);
+  static int64_t config_i64(const std::string &class_name,
+                            const std::string &field_name);
+  static std::string config_s(const std::string &class_name,
+                              const std::string &field_name);
+
+private:
+  static const int64_t IM = 139968;
+  static const int64_t IA = 3877;
+  static const int64_t IC = 29573;
+
+  static int64_t last;
+};
+
+void load_config(const std::string &filename);
+bool config_has(const std::string &key);
+std::vector<std::string> config_keys();
+int64_t config_i64(const std::string &key, const std::string &field);
+std::string config_s(const std::string &key, const std::string &field);
+
+double custom_round(double value, int32_t precision);
+std::string to_lower(const std::string &str);
+
+class Benchmark {
+public:
+  virtual ~Benchmark() = default;
+  virtual void run(int) = 0;
+  virtual uint32_t checksum() = 0;
+
+  virtual void prepare() {}
+  virtual std::string name() const = 0;
+
+  int64_t warmup_iterations();
+
+  virtual void warmup();
+  void run_all();
+
+  int64_t config_val(const std::string &field_name) const {
+    return Helper::config_i64(this->name(), field_name);
+  }
+  int64_t iterations() const { return config_val("iterations"); }
+  int64_t expected_checksum() const { return config_val("checksum"); }
+
+  static void all(const std::string &single_bench);
+};
+
+class Base64Encode : public Benchmark {
+private:
+  std::string str;
+  std::string str2;
+  uint32_t result_val;
+
+  static size_t encode_size(size_t size) {
+    return (size_t)(size * 4 / 3.0) + 6;
+  }
+
+  static size_t b64_encode(char *dst, const char *src, size_t src_size);
+  std::string base64_encode_simple(const std::string &input);
+
+public:
+  Base64Encode();
+
+  std::string name() const override;
+  void run(int) override;
+  uint32_t checksum() override;
+};
+
+class Base64Decode : public Benchmark {
+private:
+  std::string str2;
+  std::string str3;
+  uint32_t result_val;
+
+  static size_t decode_size(size_t size) {
+    return (size_t)(size * 3 / 4.0) + 6;
+  }
+
+  static size_t encode_size(size_t size) {
+    return (size_t)(size * 4 / 3.0) + 6;
+  }
+
+  static size_t b64_decode(char *dst, const char *src, size_t src_size);
+  std::string base64_decode_simple(const std::string &input);
+
+public:
+  Base64Decode();
+
+  std::string name() const override;
+  void run(int) override;
+  uint32_t checksum() override;
+};
+
+class BinarytreesObj : public Benchmark {
+private:
+  struct TreeNode {
+    std::unique_ptr<TreeNode> left;
+    std::unique_ptr<TreeNode> right;
+    int32_t item;
+
+    TreeNode(int32_t item, int depth = 0);
+
+    uint32_t sum() const {
+      uint32_t total = static_cast<uint32_t>(item) + 1;
+      if (left)
+        total += left->sum();
+      if (right)
+        total += right->sum();
+      return total;
+    }
+  };
+
+  int64_t n;
+  uint32_t result_val;
+
+public:
+  BinarytreesObj();
+
+  std::string name() const override;
+  void run(int) override;
+  uint32_t checksum() override;
+};
+
+class BinarytreesArena : public Benchmark {
+private:
+  struct TreeNode {
+    int32_t item;
+    int32_t left;
+    int32_t right;
+
+    TreeNode(int32_t item) : item(item), left(-1), right(-1) {}
+  };
+
+  std::vector<TreeNode> arena;
+  int64_t n;
+  uint32_t result_val;
+
+  int32_t build_tree(int32_t item, int32_t depth);
+  uint32_t sum(int32_t idx) const;
+
+public:
+  BinarytreesArena();
+
+  std::string name() const override;
+  void run(int) override;
+  uint32_t checksum() override;
+};
+
+class BrainfuckArray : public Benchmark {
+private:
+  class Tape {
+  private:
+    std::vector<uint8_t> tape;
+    size_t pos;
+
+  public:
+    Tape() : tape(30000, 0), pos(0) {}
+
+    uint8_t get() const { return tape[pos]; }
+    void inc() { tape[pos]++; }
+    void dec() { tape[pos]--; }
+    void advance() {
+      pos++;
+      if (pos >= tape.size()) {
+        tape.push_back(0);
+      }
+    }
+    void devance() {
+      if (pos > 0)
+        pos--;
+    }
+  };
+
+  class Program {
+  private:
+    std::vector<uint8_t> commands;
+    std::vector<size_t> jumps;
+
+  public:
+    Program(const std::string &text);
+    int64_t run();
+  };
+
+  std::string program_text;
+  std::string warmup_text;
+  uint32_t result_val;
+
+  int64_t _run(const std::string &text);
+
+public:
+  BrainfuckArray();
+
+  std::string name() const override;
+  void warmup() override;
+  void run(int) override;
+  uint32_t checksum() override;
+};
+
+class BrainfuckRecursion : public Benchmark {
+private:
+  struct OpInc {};
+  struct OpDec {};
+  struct OpAdvance {};
+  struct OpDevance {};
+  struct OpPrint {};
+  struct OpLoop;
+
+  using Op = std::variant<OpInc, OpDec, OpAdvance, OpDevance, OpPrint, OpLoop>;
+
+  struct OpLoop {
+    std::vector<Op> ops;
+  };
+
+  class Tape {
+  private:
+    std::vector<uint8_t> tape;
+    size_t pos = 0;
+
+  public:
+    Tape() : tape(30000, 0) {}
+
+    uint8_t get() const { return tape[pos]; }
+    void inc() { tape[pos]++; }
+    void dec() { tape[pos]--; }
+    void advance() {
+      pos++;
+      if (pos >= tape.size()) {
+        tape.push_back(0);
+      }
+    }
+    void devance() {
+      if (pos > 0) {
+        pos--;
+      }
+    }
+  };
+
+  class Program {
+  private:
+    std::vector<Op> ops;
+
+    std::vector<Op> parse(std::string::const_iterator &it,
+                          const std::string::const_iterator &end);
+
+    struct Visitor {
+      Tape &tape;
+      int64_t &result;
+
+      void operator()(const OpInc &) const { tape.inc(); }
+      void operator()(const OpDec &) const { tape.dec(); }
+      void operator()(const OpAdvance &) const { tape.advance(); }
+      void operator()(const OpDevance &) const { tape.devance(); }
+      void operator()(const OpPrint &) const {
+        result = (result << 2) + tape.get();
+      }
+      void operator()(const OpLoop &loop) const {
+        while (tape.get() != 0) {
+          for (const auto &op : loop.ops) {
+            std::visit(*this, op);
+          }
+        }
+      }
+    };
+
+  public:
+    explicit Program(const std::string &code);
+    int64_t run();
+  };
+
+  std::string text;
+  uint32_t result_val;
+
+public:
+  BrainfuckRecursion();
+
+  std::string name() const override;
+  void warmup() override;
+  void run(int) override;
+  uint32_t checksum() override;
+};
+
+class BufferHashBenchmark : public Benchmark {
+protected:
+  std::vector<uint8_t> data;
+  int64_t size_val;
+  uint32_t result_val;
+
+  BufferHashBenchmark();
+
+public:
+  virtual uint32_t test() = 0;
+
+  void prepare() override;
+  void run(int) override;
+  uint32_t checksum() override;
+};
+
+class BufferHashSHA256 : public BufferHashBenchmark {
+private:
+  struct SimpleSHA256 {
+    static std::vector<uint8_t> digest(const std::vector<uint8_t> &data);
+  };
+
+public:
+  BufferHashSHA256() = default;
+
+  std::string name() const override;
+  uint32_t test() override;
+};
+
+class BufferHashCRC32 : public BufferHashBenchmark {
+private:
+  uint32_t crc32(const std::vector<uint8_t> &data);
+
+public:
+  BufferHashCRC32() = default;
+
+  std::string name() const override;
+  uint32_t test() override;
+};
+
+class CacheSimulation : public Benchmark {
+private:
+  template <typename K, typename V> class LRUCache {
+  private:
+    struct Node {
+      K key;
+      V value;
+      Node *prev;
+      Node *next;
+
+      Node(const K &k, const V &v);
+    };
+
+    int capacity_;
+    std::unordered_map<K, Node *> cache_;
+    Node *head_;
+    Node *tail_;
+    int size_;
+
+    void move_to_front(Node *node);
+    void add_to_front(Node *node);
+    void remove_oldest();
+
+  public:
+    LRUCache(int capacity);
+    ~LRUCache();
+
+    std::optional<V> get(const K &key);
+    void put(const K &key, const V &value);
+    int size() const { return size_; }
+  };
+
+  uint32_t result_val;
+  int values_size;
+  LRUCache<std::string, std::string> cache;
+  int hits;
+  int misses;
+
+public:
+  CacheSimulation();
+
+  std::string name() const override;
+  void run(int) override;
+  uint32_t checksum() override;
+};
+
+class CalculatorAst : public Benchmark {
+public:
+  struct Number {
+    int64_t value;
+    Number(int64_t v) : value(v) {}
+  };
+
+  struct Variable {
+    std::string name;
+    Variable(const std::string &n) : name(n) {}
+  };
+
+  struct BinaryOp;
+  struct Assignment;
+
+  struct Node {
+    std::variant<Number, Variable, std::unique_ptr<BinaryOp>,
+                 std::unique_ptr<Assignment>>
+        data;
+
+    Node(Number n) : data(std::move(n)) {}
+    Node(Variable v) : data(std::move(v)) {}
+    Node(std::unique_ptr<BinaryOp> b) : data(std::move(b)) {}
+    Node(std::unique_ptr<Assignment> a) : data(std::move(a)) {}
+
+    Node(const Node &) = delete;
+    Node &operator=(const Node &) = delete;
+    Node(Node &&) = default;
+    Node &operator=(Node &&) = default;
+  };
+
+  struct BinaryOp {
+    char op;
+    Node left;
+    Node right;
+
+    BinaryOp(char o, Node l, Node r)
+        : op(o), left(std::move(l)), right(std::move(r)) {}
+  };
+
+  struct Assignment {
+    std::string var;
+    Node expr;
+
+    Assignment(const std::string &v, Node e) : var(v), expr(std::move(e)) {}
+  };
+
+private:
+  class Parser {
+  private:
+    static constexpr char CHAR_EOF = '\0';
+    static constexpr char CHAR_PLUS = '+';
+    static constexpr char CHAR_MINUS = '-';
+    static constexpr char CHAR_STAR = '*';
+    static constexpr char CHAR_SLASH = '/';
+    static constexpr char CHAR_PERCENT = '%';
+    static constexpr char CHAR_LPAREN = '(';
+    static constexpr char CHAR_RPAREN = ')';
+    static constexpr char CHAR_EQUALS = '=';
+    static constexpr char CHAR_ZERO = '0';
+    static constexpr char CHAR_NINE = '9';
+    static constexpr char CHAR_A_LOWER = 'a';
+    static constexpr char CHAR_Z_LOWER = 'z';
+    static constexpr char CHAR_A_UPPER = 'A';
+    static constexpr char CHAR_Z_UPPER = 'Z';
+    static constexpr char CHAR_SPACE = ' ';
+    static constexpr char CHAR_TAB = '\t';
+    static constexpr char CHAR_NEWLINE = '\n';
+    static constexpr char CHAR_CR = '\r';
+
+    const std::string &input;
+    size_t pos;
+    size_t len;
+    char current_char;
+    std::vector<Node> expressions;
+
+    void advance();
+    void skip_whitespace();
+    Node parse_number();
+    Node parse_variable();
+    Node parse_factor();
+    Node parse_term();
+    Node parse_expression();
+
+    bool is_digit(char c) const { return c >= CHAR_ZERO && c <= CHAR_NINE; }
+
+    bool is_letter(char c) const {
+      return (c >= CHAR_A_LOWER && c <= CHAR_Z_LOWER) ||
+             (c >= CHAR_A_UPPER && c <= CHAR_Z_UPPER);
+    }
+
+    bool is_whitespace(char c) const {
+      return c == CHAR_SPACE || c == CHAR_TAB || c == CHAR_NEWLINE ||
+             c == CHAR_CR;
+    }
+
+  public:
+    Parser(const std::string &input_str);
+    std::vector<Node> parse();
+  };
+
+  uint32_t result_val;
+  std::string text;
+
+  std::string generate_random_program(int64_t n = 1000);
+
+public:
+  int64_t n;
+  CalculatorAst();
+
+  std::string name() const override;
+  std::vector<Node> expressions;
+
+  void prepare() override;
+  void run(int) override;
+  uint32_t checksum() override;
+
+  std::vector<Node> take_ast() { return std::move(expressions); }
+};
+
+class CalculatorInterpreter : public Benchmark {
+private:
+  class Interpreter {
+  private:
+    std::unordered_map<std::string, int64_t> variables;
+
+    static int64_t simple_div(int64_t a, int64_t b);
+    static int64_t simple_mod(int64_t a, int64_t b);
+
+    struct Evaluator {
+      std::unordered_map<std::string, int64_t> &variables;
+
+      Evaluator(std::unordered_map<std::string, int64_t> &vars)
+          : variables(vars) {}
+
+      int64_t operator()(const CalculatorAst::Number &n) const;
+      int64_t operator()(const CalculatorAst::Variable &v) const;
+      int64_t
+      operator()(const std::unique_ptr<CalculatorAst::BinaryOp> &binop) const;
+      int64_t operator()(
+          const std::unique_ptr<CalculatorAst::Assignment> &assign) const;
+    };
+
+  public:
+    int64_t run(const std::vector<CalculatorAst::Node> &expressions);
+    void clear() { variables.clear(); }
+  };
+
+  int64_t n;
+  uint32_t result_val;
+  std::vector<CalculatorAst::Node> ast;
+
+public:
+  CalculatorInterpreter();
+
+  std::string name() const override;
+  void prepare() override;
+  void run(int) override;
+  uint32_t checksum() override;
+};
+
+std::vector<uint8_t> generate_test_data(int64_t size);
+
+class BWTEncode : public Benchmark {
+public:
+  struct BWTResult {
+    std::vector<uint8_t> transformed;
+    int32_t original_idx;
+
+    BWTResult(std::vector<uint8_t> t, int32_t idx)
+        : transformed(std::move(t)), original_idx(idx) {}
+  };
+
+private:
+  BWTResult bwt_transform(const std::vector<uint8_t> &input);
+
+public:
+  int64_t size_val;
+  std::vector<uint8_t> test_data;
+  BWTResult bwt_result;
+  uint32_t result_val;
+
+  BWTEncode();
+
+  std::string name() const override;
+  void prepare() override;
+  void run(int) override;
+  uint32_t checksum() override;
+};
+
+class BWTDecode : public Benchmark {
+private:
+  std::vector<uint8_t> bwt_inverse(const BWTEncode::BWTResult &bwt_result);
+
+public:
+  int64_t size_val;
+  std::vector<uint8_t> test_data;
+  std::vector<uint8_t> inverted;
+  BWTEncode::BWTResult bwt_result;
+  uint32_t result_val;
+
+  BWTDecode();
+
+  std::string name() const override;
+  void prepare() override;
+  void run(int) override;
+  uint32_t checksum() override;
+};
+
+class HuffEncode : public Benchmark {
+public:
+  class HuffmanNode {
+  public:
+    int32_t frequency;
+    uint8_t byte_val;
+    bool is_leaf;
+    std::shared_ptr<HuffmanNode> left;
+    std::shared_ptr<HuffmanNode> right;
+
+    HuffmanNode(int32_t freq, uint8_t byte = 0, bool leaf = true)
+        : frequency(freq), byte_val(byte), is_leaf(leaf) {}
+  };
+
+  struct HuffmanCodes {
+    std::vector<int32_t> code_lengths;
+    std::vector<int32_t> codes;
+
+    HuffmanCodes() : code_lengths(256, 0), codes(256, 0) {}
+  };
+
+  struct EncodedResult {
+    std::vector<uint8_t> data;
+    int32_t bit_count;
+    std::vector<int32_t> frequencies;
+
+    EncodedResult(std::vector<uint8_t> d, int32_t bc, std::vector<int32_t> f)
+        : data(std::move(d)), bit_count(bc), frequencies(std::move(f)) {}
+  };
+
+  static std::shared_ptr<HuffmanNode>
+  build_huffman_tree(const std::vector<int32_t> &frequencies);
+  void build_huffman_codes(const std::shared_ptr<HuffmanNode> &node,
+                           int32_t code, int32_t length, HuffmanCodes &codes);
+  EncodedResult huffman_encode(const std::vector<uint8_t> &data,
+                               const HuffmanCodes &codes,
+                               const std::vector<int32_t> &frequencies);
+
+public:
+  int64_t size_val;
+  std::vector<uint8_t> test_data;
+  EncodedResult encoded;
+  uint32_t result_val;
+
+  HuffEncode();
+
+  std::string name() const override;
+  void prepare() override;
+  void run(int) override;
+  uint32_t checksum() override;
+};
+
+class HuffDecode : public Benchmark {
+private:
+  std::vector<uint8_t>
+  huffman_decode(const std::vector<uint8_t> &encoded,
+                 const std::shared_ptr<HuffEncode::HuffmanNode> &root,
+                 int32_t bit_count);
+
+public:
+  int64_t size_val;
+  std::vector<uint8_t> test_data;
+  std::vector<uint8_t> decoded;
+  HuffEncode::EncodedResult encoded;
+  uint32_t result_val;
+
+  HuffDecode();
+
+  std::string name() const override;
+  void prepare() override;
+  void run(int) override;
+  uint32_t checksum() override;
+};
+
+class ArithEncode : public Benchmark {
+public:
+  struct ArithEncodedResult {
+    std::vector<uint8_t> data;
+    int32_t bit_count;
+    std::vector<int32_t> frequencies;
+
+    ArithEncodedResult() : bit_count(0) {}
+    ArithEncodedResult(std::vector<uint8_t> d, int32_t bc,
+                       std::vector<int32_t> f)
+        : data(std::move(d)), bit_count(bc), frequencies(std::move(f)) {}
+  };
+
+  class ArithFreqTable {
+  public:
+    int32_t total;
+    std::vector<int32_t> low;
+    std::vector<int32_t> high;
+
+    ArithFreqTable(const std::vector<int32_t> &frequencies);
+    ArithFreqTable(int32_t t, std::vector<int32_t> l, std::vector<int32_t> h)
+        : total(t), low(std::move(l)), high(std::move(h)) {}
+  };
+
+  class BitOutputStream {
+  private:
+    uint8_t buffer = 0;
+    int32_t bit_pos = 0;
+    std::vector<uint8_t> bytes;
+    int32_t bits_written = 0;
+
+  public:
+    void write_bit(int32_t bit);
+    std::vector<uint8_t> flush();
+    int32_t get_bits_written() const { return bits_written; }
+    void clear();
+  };
+
+private:
+  ArithEncodedResult arith_encode(const std::vector<uint8_t> &data);
+
+public:
+  int64_t size_val = 0;
+  uint32_t result_val = 0;
+  std::vector<uint8_t> test_data;
+  ArithEncodedResult encoded;
+
+  ArithEncode();
+
+  std::string name() const override;
+  void prepare() override;
+  void run(int) override;
+  uint32_t checksum() override;
+};
+
+class ArithDecode : public Benchmark {
+public:
+  class BitInputStream {
+  private:
+    const std::vector<uint8_t> &bytes;
+    size_t byte_pos = 0;
+    int32_t bit_pos = 0;
+    uint8_t current_byte = 0;
+
+  public:
+    BitInputStream(const std::vector<uint8_t> &b);
+    int32_t read_bit();
+  };
+
+private:
+  std::vector<uint8_t>
+  arith_decode(const ArithEncode::ArithEncodedResult &encoded);
+
+public:
+  int64_t size_val = 0;
+  uint32_t result_val = 0;
+  std::vector<uint8_t> test_data;
+  std::vector<uint8_t> decoded;
+  ArithEncode::ArithEncodedResult encoded;
+
+  ArithDecode();
+
+  std::string name() const override;
+  void prepare() override;
+  void run(int) override;
+  uint32_t checksum() override;
+};
+
+class LZWEncode : public Benchmark {
+public:
+  struct LZWResult {
+    std::vector<uint8_t> data;
+    int32_t dict_size;
+
+    LZWResult() : dict_size(256) {}
+    LZWResult(std::vector<uint8_t> d, int32_t ds)
+        : data(std::move(d)), dict_size(ds) {}
+  };
+
+private:
+  LZWResult lzw_encode(const std::vector<uint8_t> &input);
+
+public:
+  int64_t size_val = 0;
+  uint32_t result_val = 0;
+  std::vector<uint8_t> test_data;
+  LZWResult encoded;
+
+  LZWEncode();
+
+  std::string name() const override;
+  void prepare() override;
+  void run(int) override;
+  uint32_t checksum() override;
+};
+
+class LZWDecode : public Benchmark {
+private:
+  std::vector<uint8_t> lzw_decode(const LZWEncode::LZWResult &encoded);
+
+public:
+  int64_t size_val = 0;
+  uint32_t result_val = 0;
+  std::vector<uint8_t> test_data;
+  std::vector<uint8_t> decoded;
+  LZWEncode::LZWResult encoded;
+
+  LZWDecode();
+
+  std::string name() const override;
+  void prepare() override;
+  void run(int) override;
+  uint32_t checksum() override;
+};
+
+class CsvParse : public Benchmark {
+private:
+  struct Point {
+    double x, y, z;
+    Point(double x_, double y_, double z_) : x(x_), y(y_), z(z_) {}
+  };
+
+  int64_t rows;
+  std::string data;
+  uint32_t result_val;
+
+public:
+  CsvParse();
+
+  std::string name() const override;
+  void prepare() override;
+  void run(int) override;
+  uint32_t checksum() override;
+};
+
+std::vector<std::pair<std::string, std::string>>
+generate_pair_strings(int64_t n, int64_t m);
+
+class Jaro : public Benchmark {
+private:
+  int64_t count;
+  int64_t size;
+  std::vector<std::pair<std::string, std::string>> pairs;
+  uint32_t result_val;
+
+  double jaro(const std::string &s1, const std::string &s2);
+
+public:
+  Jaro();
+
+  void prepare() override;
+  void run(int) override;
+  uint32_t checksum() override;
+  std::string name() const override;
+};
+
+class NGram : public Benchmark {
+private:
+  int64_t count;
+  int64_t size;
+  std::vector<std::pair<std::string, std::string>> pairs;
+  uint32_t result_val;
+
+  double ngram(const std::string &_s1, const std::string &_s2);
+
+public:
+  NGram();
+
+  void prepare() override;
+  void run(int) override;
+  uint32_t checksum() override;
+  std::string name() const override;
+};
+
+class Fannkuchredux : public Benchmark {
+private:
+  int64_t n;
+  uint32_t result_val;
+
+  std::pair<int, int> fannkuchredux(int n);
+
+public:
+  Fannkuchredux();
+
+  std::string name() const override;
+  void run(int) override;
+  uint32_t checksum() override;
+};
+
+class GameOfLife : public Benchmark {
+private:
+  class Cell {
+  private:
+    bool alive;
+    bool next_state;
+    std::vector<Cell *> neighbors;
+
+  public:
+    Cell(bool alive = false);
+    void add_neighbor(Cell *cell);
+    void compute_next_state();
+    void update();
+    void set_alive(bool state);
+    bool is_alive() const;
+  };
+
+  class Grid {
+  private:
+    int width;
+    int height;
+    std::vector<std::vector<Cell>> cells;
+
+    void link_neighbors();
+
+  public:
+    Grid(int w, int h);
+
+    void next_generation();
+    std::vector<std::vector<Cell>> &get_cells();
+    int count_alive() const;
+    uint32_t compute_hash() const;
+  };
+
+  int32_t width;
+  int32_t height;
+  Grid grid;
+
+public:
+  GameOfLife();
+
+  std::string name() const override;
+  void prepare() override;
+  void run(int) override;
+  uint32_t checksum() override;
+};
+
+class GraphPathBenchmark : public Benchmark {
+protected:
+  class Graph {
+  public:
+    int vertices;
+    int jumps;
+    int jump_len;
+    std::vector<std::vector<int>> adj;
+
+    Graph(int vertices, int jumps = 3, int jump_len = 100);
+    void add_edge(int u, int v);
+    void generate_random();
+  };
+
+  std::unique_ptr<Graph> graph;
+  uint32_t result_val;
+
+public:
+  GraphPathBenchmark();
+
+  void prepare() override;
+  virtual int64_t test() = 0;
+  void run(int) override;
+  uint32_t checksum() override;
+};
+
+class GraphPathBFS : public GraphPathBenchmark {
+private:
+  int bfs_shortest_path(int start, int target);
+
+public:
+  GraphPathBFS() = default;
+
+  std::string name() const override;
+  int64_t test() override;
+};
+
+class GraphPathDFS : public GraphPathBenchmark {
+private:
+  int dfs_shortest_path(int start, int target);
+
+public:
+  GraphPathDFS() = default;
+
+  std::string name() const override;
+  int64_t test() override;
+};
+
+class GraphPathAStar : public GraphPathBenchmark {
+private:
+  struct Node {
+    int vertex;
+    int f_score;
+
+    bool operator>(const Node &other) const { return f_score > other.f_score; }
+  };
+
+  int heuristic(int v, int target) const { return target - v; }
+  int astar_shortest_path(int start, int target);
+
+public:
+  GraphPathAStar() = default;
+
+  std::string name() const override;
+  int64_t test() override;
+};
+
+struct Coordinate {
+  double x, y, z;
+  std::string name;
+  std::unordered_map<std::string, std::pair<int, bool>> opts;
+};
+
+class JsonGenerate : public Benchmark {
+private:
+  std::vector<Coordinate> data;
+  uint32_t result;
+  int64_t n;
+  std::string _result;
+
+  static double custom_round(double v, int digits) {
+    double mul = 1.0;
+    for (int i = 0; i < digits; ++i)
+      mul *= 10.0;
+    return std::round(v * mul) / mul;
+  }
+
+public:
+  JsonGenerate();
+
+  std::string name() const override;
+  void prepare() override;
+  void run(int) override;
+  uint32_t checksum() override;
+
+  std::string get_result() const { return _result; }
+  int64_t &coords_count() { return n; }
+};
+
+class JsonParseDom : public Benchmark {
+private:
+  std::string text;
+  uint32_t result_val;
+
+public:
+  JsonParseDom();
+
+  std::string name() const override;
+  void prepare() override;
+  void run(int) override;
+  uint32_t checksum() override;
+};
+
+class JsonParseMapping : public Benchmark {
+private:
+  std::string text;
+  uint32_t result_val;
+
+public:
+  JsonParseMapping();
+
+  std::string name() const override;
+  void prepare() override;
+  void run(int) override;
+  uint32_t checksum() override;
+};
+
+class LogParser : public Benchmark {
+private:
+  static constexpr int PATTERNS_COUNT = 13;
+  static constexpr int MAX_TOKENS = 512;
+
+  std::string log;
+  size_t log_size{0};
+  uint32_t checksum_val{0};
+  int lines_count{0};
+
+  RegexToken compiled[PATTERNS_COUNT][MAX_TOKENS];
+  int16_t token_counts[PATTERNS_COUNT];
+  std::vector<std::string> pattern_names;
+
+  const std::vector<std::string> IPS = [] {
+    std::vector<std::string> ips;
+    for (int i = 1; i <= 255; i++)
+      ips.push_back("192.168.1." + std::to_string(i));
+    return ips;
+  }();
+
+  const std::vector<std::string> METHODS = {"GET", "POST", "PUT", "DELETE"};
+  const std::vector<std::string> PATHS = {"/index.html", "/api/users",
+                                          "/admin",      "/images/logo.png",
+                                          "/etc/passwd", "/wp-admin/setup.php"};
+  const std::vector<int> STATUSES = {200, 201, 301, 302, 400, 401,
+                                     403, 404, 500, 502, 503};
+  const std::vector<std::string> AGENTS = {"Mozilla/5.0", "Googlebot/2.1",
+                                           "curl/7.68.0", "scanner/2.0"};
+  const std::vector<std::string> USERS = {"john", "jane", "alex",  "sarah",
+                                          "mike", "anna", "david", "elena"};
+  const std::vector<std::string> DOMAINS = {"example.com", "gmail.com",
+                                            "yahoo.com",   "hotmail.com",
+                                            "company.org", "mail.ru"};
+
+  static constexpr std::array<const char *, 13> PATTERNS = {
+      " [45][0-9]{2} ",
+      "bot|crawler|scanner|spider|indexing|crawl|robot|Googlebot|Mozilla|curl",
+      "etc/passwd|wp-admin|\\.\\./",
+      "\\d+\\.\\d+\\.\\d+\\.35",
+      "/api/[^ \" ]+",
+      "POST [^ ]* HTTP",
+      "/login|/signin",
+      "GET|POST|PUT|DELETE",
+      "[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}",
+      "password=[^&\\s\"]+",
+      "token=[^&\\s\"]+|api[_-]?key=[^&\\s\"]+",
+      "session[_-]?id=[^&\\s\"]+",
+      "\\[\\d+/\\w+/\\d+:1[3-7]:\\d+:\\d+ [+\\-]\\d+\\]"};
+
+  static constexpr std::array<const char *, 13> NAMES = {
+      "errors",        "bots",          "suspicious", "ips",    "api_calls",
+      "post_requests", "auth_attempts", "methods",    "emails", "passwords",
+      "tokens",        "sessions",      "peak_hours"};
+
+  void generate_log_line(std::string &str, int i);
+
+public:
+  LogParser();
+  std::string name() const override;
+  void prepare() override;
+  void run(int) override;
+  uint32_t checksum() override;
+};
+
+class Mandelbrot : public Benchmark {
+private:
+  static constexpr int ITER = 50;
+  static constexpr double LIMIT = 2.0;
+
+  int64_t w, h;
+  std::vector<uint8_t> result_bin;
+
+public:
+  Mandelbrot();
+
+  std::string name() const override;
+  void run(int) override;
+  uint32_t checksum() override;
+};
+
+class Matmul1T : public Benchmark {
+protected:
+  uint32_t result_val;
+  std::vector<std::vector<double>> a, b;
+
+  std::vector<std::vector<double>> matgen(int n);
+  std::vector<std::vector<double>>
+  matmul(int n, const std::vector<std::vector<double>> &a,
+         const std::vector<std::vector<double>> &b);
+
+public:
+  Matmul1T();
+
+  std::string name() const override;
+  void prepare() override;
+  void run(int) override;
+  uint32_t checksum() override;
+};
+
+class Matmul4T : public Matmul1T {
+protected:
+  virtual int get_num_threads() const { return 2; }
+
+  std::vector<std::vector<double>>
+  matmul_parallel(int n, const std::vector<std::vector<double>> &a,
+                  const std::vector<std::vector<double>> &b);
+
+public:
+  Matmul4T() = default;
+
+  std::string name() const override;
+  void run(int) override;
+};
+
+class Matmul8T : public Matmul4T {
+protected:
+  int get_num_threads() const override { return 4; }
+
+public:
+  Matmul8T() = default;
+  std::string name() const override;
+};
+
+class Matmul16T : public Matmul4T {
+protected:
+  int get_num_threads() const override { return 8; }
+
+public:
+  Matmul16T() = default;
+  std::string name() const override;
+};
+
+class MazeGenerator : public Benchmark {
+public:
+  enum class CellKind : uint8_t {
+    Wall = 0,
+    Space,
+    Start,
+    Finish,
+    Border,
+    Path
+  };
+
+  class Cell {
+  public:
+    CellKind kind;
+    std::vector<Cell *> neighbors;
+    int x;
+    int y;
+
+    Cell(int x, int y);
+    bool is_walkable() const;
+    void reset();
+    uint32_t value() const;
+  };
+
+  class Maze {
+  private:
+    int w;
+    int h;
+    std::vector<std::vector<Cell>> cells;
+    Cell *start;
+    Cell *finish;
+
+  public:
+    Maze(int width, int height);
+
+    void update_neighbors();
+    void reset();
+    void dig(Cell *start_cell);
+    void ensure_open_finish(Cell *cell);
+    void generate();
+
+    Cell *middle_cell();
+    Cell *get_start();
+    Cell *get_finish();
+    Cell *get_cell(int x, int y);
+
+    uint32_t checksum() const;
+    void print_to_console() const;
+  };
+
+private:
+  uint32_t result_val;
+  int32_t width;
+  int32_t height;
+  std::unique_ptr<Maze> maze;
+
+public:
+  MazeGenerator();
+
+  std::string name() const override;
+  void prepare() override;
+  void run(int) override;
+  uint32_t checksum() override;
+};
+
+class MazeBFS : public Benchmark {
+private:
+  uint32_t result_val;
+  int32_t width;
+  int32_t height;
+  std::unique_ptr<MazeGenerator::Maze> maze;
+  std::vector<MazeGenerator::Cell *> path;
+
+  std::vector<MazeGenerator::Cell *> bfs(MazeGenerator::Cell *start,
+                                         MazeGenerator::Cell *target);
+  uint32_t mid_cell_checksum(const std::vector<MazeGenerator::Cell *> &p);
+
+public:
+  MazeBFS();
+
+  std::string name() const override;
+  void prepare() override;
+  void run(int) override;
+  uint32_t checksum() override;
+};
+
+class MazeAStar : public Benchmark {
+private:
+  struct Node {
+    int f_score;
+    int idx;
+
+    bool operator>(const Node &other) const;
+  };
+
+  uint32_t result_val;
+  int32_t width;
+  int32_t height;
+  std::unique_ptr<MazeGenerator::Maze> maze;
+  std::vector<MazeGenerator::Cell *> path;
+
+  int heuristic(MazeGenerator::Cell *a, MazeGenerator::Cell *b);
+  int idx(int y, int x) const;
+  std::vector<MazeGenerator::Cell *> astar(MazeGenerator::Cell *start,
+                                           MazeGenerator::Cell *target);
+  uint32_t mid_cell_checksum(const std::vector<MazeGenerator::Cell *> &p);
+
+public:
+  MazeAStar();
+
+  std::string name() const override;
+  void prepare() override;
+  void run(int) override;
+  uint32_t checksum() override;
+};
+
+class Nbody : public Benchmark {
+private:
+  static constexpr double SOLAR_MASS = 4 * M_PI * M_PI;
+  static constexpr double DAYS_PER_YEAR = 365.24;
+
+  struct Planet {
+    double x, y, z;
+    double vx, vy, vz;
+    double mass;
+
+    Planet(double x, double y, double z, double vx, double vy, double vz,
+           double mass)
+        : x(x), y(y), z(z), vx(vx * DAYS_PER_YEAR), vy(vy * DAYS_PER_YEAR),
+          vz(vz * DAYS_PER_YEAR), mass(mass * SOLAR_MASS) {}
+
+    void move_from_i(std::vector<Planet> &bodies, int nbodies, double dt,
+                     int start);
+  };
+
+  std::vector<Planet> bodies;
+  double v1;
+
+  double energy();
+  void offset_momentum();
+
+public:
+  Nbody();
+
+  std::string name() const override;
+  void prepare() override;
+  void run(int) override;
+  uint32_t checksum() override;
+};
+
+class NeuralNet : public Benchmark {
+private:
+  class Neuron;
+
+  class Synapse {
+  public:
+    double weight;
+    double prev_weight;
+    Neuron *source_neuron;
+    Neuron *dest_neuron;
+
+    Synapse(Neuron *source, Neuron *dest);
+  };
+
+  class Neuron {
+  private:
+    static constexpr double LEARNING_RATE = 1.0;
+    static constexpr double MOMENTUM = 0.3;
+
+    std::vector<Synapse *> synapses_in;
+    std::vector<Synapse *> synapses_out;
+    double threshold;
+    double prev_threshold;
+    double error;
+    double output;
+
+  public:
+    Neuron();
+
+    void calculate_output();
+    double derivative() const { return output * (1 - output); }
+    void output_train(double rate, double target);
+    void hidden_train(double rate);
+    void update_weights(double rate);
+    void add_synapse_in(Synapse *synapse) { synapses_in.push_back(synapse); }
+    void add_synapse_out(Synapse *synapse) { synapses_out.push_back(synapse); }
+    void set_output(double val) { output = val; }
+    double get_output() const { return output; }
+  };
+
+  class NeuralNetwork {
+  private:
+    std::vector<Neuron> input_layer;
+    std::vector<Neuron> hidden_layer;
+    std::vector<Neuron> output_layer;
+    std::vector<std::unique_ptr<Synapse>> synapses;
+
+  public:
+    NeuralNetwork(int inputs, int hidden, int outputs);
+
+    void train(const std::vector<double> &inputs,
+               const std::vector<double> &targets);
+    void feed_forward(const std::vector<double> &inputs);
+    std::vector<double> current_outputs();
+  };
+
+  std::unique_ptr<NeuralNetwork> xor_net;
+
+public:
+  NeuralNet();
+
+  std::string name() const override;
+  void prepare() override;
+  void run(int) override;
+  uint32_t checksum() override;
+};
+
+class Sieve : public Benchmark {
+private:
+  int64_t limit;
+  uint32_t checksum_val;
+
+public:
+  Sieve();
+
+  std::string name() const override;
+  void run(int) override;
+  uint32_t checksum() override;
+};
+
+class SortBenchmark : public Benchmark {
+protected:
+  std::vector<int32_t> data;
+  int64_t size_val;
+  uint32_t result_val;
+
+  SortBenchmark();
+
+public:
+  virtual std::vector<int32_t> test() = 0;
+
+  void prepare() override;
+  void run(int) override;
+  uint32_t checksum() override;
+};
+
+class SortQuick : public SortBenchmark {
+private:
+  void quick_sort(std::vector<int32_t> &arr, int low, int high);
+
+public:
+  SortQuick() = default;
+
+  std::string name() const override;
+  std::vector<int32_t> test() override;
+};
+
+class SortMerge : public SortBenchmark {
+private:
+  void merge_sort_inplace(std::vector<int32_t> &arr);
+  void merge_sort_helper(std::vector<int32_t> &arr, std::vector<int32_t> &temp,
+                         int left, int right);
+  void merge(std::vector<int32_t> &arr, std::vector<int32_t> &temp, int left,
+             int mid, int right);
+
+public:
+  SortMerge() = default;
+
+  std::string name() const override;
+  std::vector<int32_t> test() override;
+};
+
+class SortSelf : public SortBenchmark {
+public:
+  SortSelf() = default;
+
+  std::string name() const override;
+  std::vector<int32_t> test() override;
+};
+
+class Spectralnorm : public Benchmark {
+private:
+  int64_t size_val;
+  std::vector<double> u;
+  std::vector<double> v;
+
+  double eval_A(int i, int j) {
+    return 1.0 / ((i + j) * (i + j + 1.0) / 2.0 + i + 1.0);
+  }
+
+  std::vector<double> eval_A_times_u(const std::vector<double> &u);
+  std::vector<double> eval_At_times_u(const std::vector<double> &u);
+  std::vector<double> eval_AtA_times_u(const std::vector<double> &u);
+
+public:
+  Spectralnorm();
+
+  std::string name() const override;
+  void run(int) override;
+  uint32_t checksum() override;
+};
+
+void generate_template(std::string &text,
+                       std::unordered_map<std::string, std::string> &vars,
+                       int count);
+
+class TemplateRegex : public Benchmark {
+private:
+  std::string text;
+  std::string rendered;
+  uint32_t checksum_val;
+  int count;
+  std::unordered_map<std::string, std::string> vars;
+  re_t regex;
+
+  static constexpr const char *PATTERN = R"(\{\{[^}]*\}\})";
+
+  std::string trim(const std::string &str) {
+    size_t start = str.find_first_not_of(" \t");
+    size_t end = str.find_last_not_of(" \t");
+    if (start == std::string::npos)
+      return "";
+    return str.substr(start, end - start + 1);
+  }
+
+public:
+  TemplateRegex();
+
+  std::string name() const override;
+  void prepare() override;
+  void run(int) override;
+  uint32_t checksum() override;
+};
+
+class TemplateParse : public Benchmark {
+private:
+  std::string text;
+  std::string rendered;
+  uint32_t checksum_val;
+  int count;
+  std::unordered_map<std::string, std::string> vars;
+
+  std::string trim(const std::string &str) {
+    size_t start = str.find_first_not_of(" \t");
+    size_t end = str.find_last_not_of(" \t");
+    if (start == std::string::npos)
+      return "";
+    return str.substr(start, end - start + 1);
+  }
+
+public:
+  TemplateParse();
+
+  std::string name() const override;
+  void prepare() override;
+  void run(int) override;
+  uint32_t checksum() override;
+};
+
+class TextRaytracer : public Benchmark {
+private:
+  struct Vector {
+    double x, y, z;
+
+    Vector scale(double s) const { return {x * s, y * s, z * s}; }
+    Vector add(const Vector &other) const {
+      return {x + other.x, y + other.y, z + other.z};
+    }
+    Vector sub(const Vector &other) const {
+      return {x - other.x, y - other.y, z - other.z};
+    }
+    double dot(const Vector &other) const {
+      return x * other.x + y * other.y + z * other.z;
+    }
+    double magnitude() const { return std::sqrt(dot(*this)); }
+    Vector normalize() const;
+  };
+
+  struct Ray {
+    Vector orig, dir;
+  };
+
+  struct Color {
+    double r, g, b;
+
+    Color scale(double s) const { return {r * s, g * s, b * s}; }
+    Color add(const Color &other) const {
+      return {r + other.r, g + other.g, b + other.b};
+    }
+  };
+
+  struct Sphere {
+    Vector center;
+    double radius;
+    Color color;
+
+    Vector get_normal(const Vector &pt) const {
+      return pt.sub(center).normalize();
+    }
+  };
+
+  struct Light {
+    Vector position;
+    Color color;
+  };
+
+  static constexpr Color WHITE = {1.0, 1.0, 1.0};
+  static constexpr Color RED = {1.0, 0.0, 0.0};
+  static constexpr Color GREEN = {0.0, 1.0, 0.0};
+  static constexpr Color BLUE = {0.0, 0.0, 1.0};
+
+  static constexpr Light LIGHT1 = {{0.7, -1.0, 1.7}, WHITE};
+  static constexpr char LUT[6] = {'.', '-', '+', '*', 'X', 'M'};
+
+  std::vector<Sphere> SCENE = {{{-1.0, 0.0, 3.0}, 0.3, RED},
+                               {{0.0, 0.0, 3.0}, 0.8, GREEN},
+                               {{1.0, 0.0, 3.0}, 0.4, BLUE}};
+
+  int32_t w, h;
+  uint32_t result_val;
+
+  int shade_pixel(const Ray &ray, const Sphere &obj, double tval);
+  std::optional<double> intersect_sphere(const Ray &ray, const Vector &center,
+                                         double radius);
+  double clamp(double x, double a, double b);
+  Color diffuse_shading(const Vector &pi, const Sphere &obj,
+                        const Light &light);
+
+public:
+  TextRaytracer();
+
+  std::string name() const override;
+  void run(int) override;
+  uint32_t checksum() override;
+};
+
+class Words : public Benchmark {
+private:
+  int words;
+  int word_len;
+  std::string text;
+  uint32_t checksum_val;
+
+public:
+  Words();
+
+  std::string name() const override;
+  void prepare() override;
+  void run(int) override;
+  uint32_t checksum() override;
+};
+
+namespace b64 {
+
+static const char *const B64_CHARS =
+    "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+
+static const int8_t B64_LOOKUP[256] = {
+    -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
+    -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
+    -1, -1, -1, -1, -1, 62, -1, -1, -1, 63, 52, 53, 54, 55, 56, 57, 58, 59, 60,
+    61, -1, -1, -1, -1, -1, -1, -1, 0,  1,  2,  3,  4,  5,  6,  7,  8,  9,  10,
+    11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, -1, -1, -1, -1,
+    -1, -1, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42,
+    43, 44, 45, 46, 47, 48, 49, 50, 51, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
+    -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
+    -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
+    -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
+    -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
+    -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
+    -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
+    -1, -1, -1, -1, -1, -1, -1, -1, -1};
+
+inline size_t encode_size(size_t src_size) { return ((src_size + 2) / 3) * 4; }
+
+inline size_t decode_size(size_t src_size) { return (src_size / 4) * 3; }
+
+static size_t encode(char *dst, const char *src, size_t src_size) {
+  size_t i = 0, o = 0;
+  while (i + 2 < src_size) {
+    uint32_t v = (uint8_t(src[i]) << 16) | (uint8_t(src[i + 1]) << 8) |
+                 uint8_t(src[i + 2]);
+    dst[o++] = B64_CHARS[(v >> 18) & 0x3F];
+    dst[o++] = B64_CHARS[(v >> 12) & 0x3F];
+    dst[o++] = B64_CHARS[(v >> 6) & 0x3F];
+    dst[o++] = B64_CHARS[v & 0x3F];
+    i += 3;
+  }
+  if (i < src_size) {
+    uint32_t v = uint8_t(src[i]) << 16;
+    bool two = (i + 1 < src_size);
+    if (two)
+      v |= uint8_t(src[i + 1]) << 8;
+    dst[o++] = B64_CHARS[(v >> 18) & 0x3F];
+    dst[o++] = B64_CHARS[(v >> 12) & 0x3F];
+    dst[o++] = two ? B64_CHARS[(v >> 6) & 0x3F] : '=';
+    dst[o++] = '=';
+  }
+  return o;
+}
+
+static size_t decode(char *dst, const char *src, size_t src_size) {
+  if (src_size % 4 != 0)
+    return 0;
+  size_t o = 0;
+  for (size_t i = 0; i < src_size; i += 4) {
+    int8_t a = B64_LOOKUP[uint8_t(src[i])];
+    int8_t b = B64_LOOKUP[uint8_t(src[i + 1])];
+    if (a < 0 || b < 0)
+      return 0;
+
+    int8_t c = (src[i + 2] == '=') ? -2 : B64_LOOKUP[uint8_t(src[i + 2])];
+    int8_t d = (src[i + 3] == '=') ? -2 : B64_LOOKUP[uint8_t(src[i + 3])];
+    if (c == -1 || d == -1)
+      return 0;
+
+    uint32_t v = (uint32_t(a) << 18) | (uint32_t(b) << 12);
+    if (c >= 0)
+      v |= uint32_t(c) << 6;
+    if (d >= 0)
+      v |= uint32_t(d);
+
+    dst[o++] = char((v >> 16) & 0xFF);
+    if (c >= 0)
+      dst[o++] = char((v >> 8) & 0xFF);
+    if (d >= 0)
+      dst[o++] = char(v & 0xFF);
+  }
+  return o;
+}
+
+} // namespace b64
+Base64Encode::Base64Encode() : result_val(0) {
+  int64_t n = config_val("size");
+  str = std::string(static_cast<size_t>(n), 'a');
+  str2 = base64_encode_simple(str);
+}
+
+std::string Base64Encode::name() const { return "LA::Base64::Encode"; }
+
+size_t Base64Encode::b64_encode(char *dst, const char *src, size_t src_size) {
+  return b64::encode(dst, src, src_size);
+}
+
+std::string Base64Encode::base64_encode_simple(const std::string &input) {
+  size_t encoded_len = encode_size(input.size());
+  std::string result;
+  result.resize(encoded_len);
+  size_t actual_len = b64::encode(&result[0], input.data(), input.size());
+  result.resize(actual_len);
+  return result;
+}
+
+void Base64Encode::run(int iteration_id) {
+  (void)iteration_id;
+  str2 = base64_encode_simple(str);
+  result_val += str2.size();
+}
+
+uint32_t Base64Encode::checksum() {
+  std::ostringstream ss;
+  ss << "encode " << (str.size() > 4 ? str.substr(0, 4) + "..." : str) << " to "
+     << (str2.size() > 4 ? str2.substr(0, 4) + "..." : str2) << ": "
+     << result_val;
+  return Helper::checksum(ss.str());
+}
+
+Base64Decode::Base64Decode() : result_val(0) {
+  int64_t n = config_val("size");
+  std::string str = std::string(static_cast<size_t>(n), 'a');
+
+  size_t encoded_size = encode_size(str.size());
+  str2.resize(encoded_size);
+  size_t actual_encoded = b64::encode(&str2[0], str.data(), str.size());
+  str2.resize(actual_encoded);
+
+  str3 = base64_decode_simple(str2);
+}
+
+std::string Base64Decode::name() const { return "LA::Base64::Decode"; }
+
+size_t Base64Decode::b64_decode(char *dst, const char *src, size_t src_size) {
+
+  return b64::decode(dst, src, src_size);
+}
+
+std::string Base64Decode::base64_decode_simple(const std::string &input) {
+  size_t decoded_size = decode_size(input.size());
+  std::string result;
+  result.resize(decoded_size);
+  size_t actual_len = b64::decode(&result[0], input.data(), input.size());
+  result.resize(actual_len);
+  return result;
+}
+
+void Base64Decode::run(int iteration_id) {
+  (void)iteration_id;
+  str3 = base64_decode_simple(str2);
+  result_val += str3.size();
+}
+
+uint32_t Base64Decode::checksum() {
+  std::ostringstream ss;
+  ss << "decode " << (str2.size() > 4 ? str2.substr(0, 4) + "..." : str2)
+     << " to " << (str3.size() > 4 ? str3.substr(0, 4) + "..." : str3) << ": "
+     << result_val;
+  return Helper::checksum(ss.str());
+}
+
+int64_t Benchmark::warmup_iterations() {
+  if (config_has(name())) {
+    int64_t warmup = config_i64(name(), "warmup_iterations");
+    if (warmup > 0)
+      return warmup;
+  }
+
+  int64_t iters = iterations();
+  return std::max<int64_t>(static_cast<int64_t>(iters * 0.2), 1LL);
+}
+
+void Benchmark::warmup() {
+  int64_t prepare_iters = warmup_iterations();
+  for (int64_t i = 0; i < prepare_iters; i++) {
+    this->run(i);
+  }
+}
+
+void Benchmark::run_all() {
+  int64_t iters = iterations();
+  for (int64_t i = 0; i < iters; i++) {
+    this->run(i);
+  }
+}
+
+BinarytreesObj::TreeNode::TreeNode(int32_t item, int depth) : item(item) {
+  if (depth > 0) {
+    left = std::make_unique<TreeNode>(item - (1 << (depth - 1)), depth - 1);
+    right = std::make_unique<TreeNode>(item + (1 << (depth - 1)), depth - 1);
+  }
+}
+
+BinarytreesObj::BinarytreesObj() : n(config_val("depth")), result_val(0) {}
+
+std::string BinarytreesObj::name() const { return "LA::Binarytrees::Obj"; }
+
+void BinarytreesObj::run(int iteration_id) {
+  (void)iteration_id;
+  TreeNode root(0, n);
+  result_val += root.sum();
+}
+
+uint32_t BinarytreesObj::checksum() { return result_val; }
+
+BinarytreesArena::BinarytreesArena() : n(config_val("depth")), result_val(0) {}
+
+std::string BinarytreesArena::name() const { return "LA::Binarytrees::Arena"; }
+
+int32_t BinarytreesArena::build_tree(int32_t item, int32_t depth) {
+  int32_t idx = static_cast<int32_t>(arena.size());
+  arena.emplace_back(item);
+
+  if (depth > 0) {
+    int32_t left_idx = build_tree(item - (1 << (depth - 1)), depth - 1);
+    int32_t right_idx = build_tree(item + (1 << (depth - 1)), depth - 1);
+    auto &node = arena[idx];
+    node.left = left_idx;
+    node.right = right_idx;
+  }
+
+  return idx;
+}
+
+uint32_t BinarytreesArena::sum(int32_t idx) const {
+  const auto &node = arena[idx];
+  uint32_t total = static_cast<uint32_t>(node.item) + 1;
+
+  if (node.left >= 0) {
+    total += sum(node.left);
+  }
+  if (node.right >= 0) {
+    total += sum(node.right);
+  }
+
+  return total;
+}
+
+void BinarytreesArena::run(int iteration_id) {
+  (void)iteration_id;
+  arena = std::vector<TreeNode>();
+  build_tree(0, static_cast<int32_t>(n));
+  result_val += sum(0);
+}
+
+uint32_t BinarytreesArena::checksum() { return result_val; }
+
+BrainfuckArray::Program::Program(const std::string &text) {
+  for (char c : text) {
+    if (std::string("[]<>+-,.").find(c) != std::string::npos) {
+      commands.push_back(static_cast<uint8_t>(c));
+    }
+  }
+
+  jumps.resize(commands.size(), 0);
+  std::vector<size_t> stack;
+
+  for (size_t i = 0; i < commands.size(); ++i) {
+    uint8_t cmd = commands[i];
+    if (cmd == '[') {
+      stack.push_back(i);
+    } else if (cmd == ']' && !stack.empty()) {
+      size_t start = stack.back();
+      stack.pop_back();
+      jumps[start] = i;
+      jumps[i] = start;
+    }
+  }
+}
+
+int64_t BrainfuckArray::Program::run() {
+  int64_t result = 0;
+  Tape tape;
+  size_t pc = 0;
+
+  while (pc < commands.size()) {
+    uint8_t cmd = commands[pc];
+    switch (cmd) {
+    case '+':
+      tape.inc();
+      break;
+    case '-':
+      tape.dec();
+      break;
+    case '>':
+      tape.advance();
+      break;
+    case '<':
+      tape.devance();
+      break;
+    case '[':
+      if (tape.get() == 0) {
+        pc = jumps[pc];
+        continue;
+      }
+      break;
+    case ']':
+      if (tape.get() != 0) {
+        pc = jumps[pc];
+        continue;
+      }
+      break;
+    case '.':
+      result = (result << 2) + static_cast<int64_t>(tape.get());
+      break;
+    }
+    pc++;
+  }
+  return result;
+}
+
+BrainfuckArray::BrainfuckArray() : result_val(0) {
+  program_text = Helper::config_s(name(), "program");
+  warmup_text = Helper::config_s(name(), "warmup_program");
+}
+
+std::string BrainfuckArray::name() const { return "LA::Brainfuck::Array"; }
+
+void BrainfuckArray::warmup() {
+  int64_t prepare_iters = warmup_iterations();
+  for (int64_t i = 0; i < prepare_iters; i++) {
+    _run(warmup_text);
+  }
+}
+
+void BrainfuckArray::run(int iteration_id) {
+  (void)iteration_id;
+  int64_t run_result = _run(program_text);
+  result_val += static_cast<uint32_t>(run_result);
+}
+
+uint32_t BrainfuckArray::checksum() { return result_val; }
+
+int64_t BrainfuckArray::_run(const std::string &text) {
+  Program program(text);
+  return program.run();
+}
+
+BrainfuckRecursion::Program::Program(const std::string &code) {
+  auto it = code.begin();
+  ops = parse(it, code.end());
+}
+
+std::vector<BrainfuckRecursion::Op>
+BrainfuckRecursion::Program::parse(std::string::const_iterator &it,
+                                   const std::string::const_iterator &end) {
+  std::vector<Op> res;
+  res.reserve(128);
+
+  while (it != end) {
+    char c = *it++;
+    switch (c) {
+    case '+':
+      res.emplace_back(OpInc{});
+      break;
+    case '-':
+      res.emplace_back(OpDec{});
+      break;
+    case '>':
+      res.emplace_back(OpAdvance{});
+      break;
+    case '<':
+      res.emplace_back(OpDevance{});
+      break;
+    case '.':
+      res.emplace_back(OpPrint{});
+      break;
+    case '[': {
+      auto loop_ops = parse(it, end);
+      res.emplace_back(OpLoop{std::move(loop_ops)});
+      break;
+    }
+    case ']':
+      return res;
+    default:
+      break;
+    }
+  }
+  return res;
+}
+
+int64_t BrainfuckRecursion::Program::run() {
+  Tape tape;
+  int64_t result = 0;
+  Visitor visitor{tape, result};
+
+  for (const auto &op : ops) {
+    std::visit(visitor, op);
+  }
+  return result;
+}
+
+BrainfuckRecursion::BrainfuckRecursion() : result_val(0) {
+  text = Helper::config_s(name(), "program");
+}
+
+std::string BrainfuckRecursion::name() const {
+  return "LA::Brainfuck::Recursion";
+}
+
+void BrainfuckRecursion::warmup() {
+  int64_t prepare_iters = warmup_iterations();
+  std::string warmup_program = Helper::config_s(name(), "warmup_program");
+  for (int64_t i = 0; i < prepare_iters; i++) {
+    Program(warmup_program).run();
+  }
+}
+
+void BrainfuckRecursion::run(int iteration_id) {
+  (void)iteration_id;
+  result_val += Program(text).run();
+}
+
+uint32_t BrainfuckRecursion::checksum() { return result_val; }
+
+BufferHashBenchmark::BufferHashBenchmark() : size_val(0), result_val(0) {}
+
+void BufferHashBenchmark::prepare() {
+  if (size_val == 0) {
+    size_val = config_val("size");
+    data.resize(static_cast<size_t>(size_val));
+    for (size_t i = 0; i < static_cast<size_t>(size_val); i++) {
+      data[i] = static_cast<uint8_t>(Helper::next_int(256));
+    }
+  }
+}
+
+void BufferHashBenchmark::run(int iteration_id) {
+  (void)iteration_id;
+  uint8_t ch = static_cast<uint8_t>(Helper::next_int(256));
+  data[static_cast<size_t>(Helper::next_int(size_val))] = ch;
+  result_val += test();
+}
+
+uint32_t BufferHashBenchmark::checksum() { return result_val; }
+
+std::string BufferHashSHA256::name() const { return "LA::Hash::SHA256"; }
+
+std::vector<uint8_t>
+BufferHashSHA256::SimpleSHA256::digest(const std::vector<uint8_t> &data) {
+  std::vector<uint8_t> result(32);
+
+  uint32_t hashes[8] = {0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a,
+                        0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19};
+
+  for (size_t i = 0; i < data.size(); i++) {
+    uint32_t hash_idx = i % 8;
+    uint32_t &hash = hashes[hash_idx];
+    hash = ((hash << 5) + hash) + data[i];
+    hash = (hash + (hash << 10)) ^ (hash >> 6);
+  }
+
+  for (int i = 0; i < 8; i++) {
+    result[i * 4] = static_cast<uint8_t>(hashes[i] >> 24);
+    result[i * 4 + 1] = static_cast<uint8_t>(hashes[i] >> 16);
+    result[i * 4 + 2] = static_cast<uint8_t>(hashes[i] >> 8);
+    result[i * 4 + 3] = static_cast<uint8_t>(hashes[i]);
+  }
+
+  return result;
+}
+
+uint32_t BufferHashSHA256::test() {
+  auto bytes = SimpleSHA256::digest(data);
+  return *reinterpret_cast<uint32_t *>(bytes.data());
+}
+
+std::string BufferHashCRC32::name() const { return "LA::Hash::CRC32"; }
+
+uint32_t BufferHashCRC32::crc32(const std::vector<uint8_t> &data) {
+  uint32_t crc = 0xFFFFFFFFu;
+
+  for (uint8_t byte : data) {
+    crc = crc ^ byte;
+    for (int j = 0; j < 8; j++) {
+      if (crc & 1) {
+        crc = (crc >> 1) ^ 0xEDB88320u;
+      } else {
+        crc = crc >> 1;
+      }
+    }
+  }
+  return crc ^ 0xFFFFFFFFu;
+}
+
+uint32_t BufferHashCRC32::test() { return crc32(data); }
+
+template <typename K, typename V>
+CacheSimulation::LRUCache<K, V>::Node::Node(const K &k, const V &v)
+    : key(k), value(v), prev(nullptr), next(nullptr) {}
+
+template <typename K, typename V>
+CacheSimulation::LRUCache<K, V>::LRUCache(int capacity)
+    : capacity_(capacity), head_(nullptr), tail_(nullptr), size_(0) {}
+
+template <typename K, typename V> CacheSimulation::LRUCache<K, V>::~LRUCache() {
+  Node *current = head_;
+  while (current) {
+    Node *next = current->next;
+    delete current;
+    current = next;
+  }
+}
+
+template <typename K, typename V>
+void CacheSimulation::LRUCache<K, V>::move_to_front(Node *node) {
+  if (node == head_)
+    return;
+
+  if (node->prev)
+    node->prev->next = node->next;
+  if (node->next)
+    node->next->prev = node->prev;
+  if (node == tail_)
+    tail_ = node->prev;
+
+  node->prev = nullptr;
+  node->next = head_;
+  if (head_)
+    head_->prev = node;
+  head_ = node;
+  if (!tail_)
+    tail_ = node;
+}
+
+template <typename K, typename V>
+void CacheSimulation::LRUCache<K, V>::add_to_front(Node *node) {
+  node->next = head_;
+  if (head_)
+    head_->prev = node;
+  head_ = node;
+  if (!tail_)
+    tail_ = node;
+}
+
+template <typename K, typename V>
+void CacheSimulation::LRUCache<K, V>::remove_oldest() {
+  if (!tail_)
+    return;
+
+  Node *oldest = tail_;
+  cache_.erase(oldest->key);
+
+  if (oldest->prev)
+    oldest->prev->next = nullptr;
+  tail_ = oldest->prev;
+  if (head_ == oldest)
+    head_ = nullptr;
+
+  delete oldest;
+  size_--;
+}
+
+template <typename K, typename V>
+std::optional<V> CacheSimulation::LRUCache<K, V>::get(const K &key) {
+  auto it = cache_.find(key);
+  if (it == cache_.end())
+    return std::nullopt;
+
+  Node *node = it->second;
+  move_to_front(node);
+  return node->value;
+}
+
+template <typename K, typename V>
+void CacheSimulation::LRUCache<K, V>::put(const K &key, const V &value) {
+  auto it = cache_.find(key);
+  if (it != cache_.end()) {
+    Node *node = it->second;
+    node->value = value;
+    move_to_front(node);
+    return;
+  }
+
+  if (size_ >= capacity_)
+    remove_oldest();
+
+  Node *node = new Node(key, value);
+  cache_[key] = node;
+  add_to_front(node);
+  size_++;
+}
+
+CacheSimulation::CacheSimulation()
+    : result_val(5432), values_size(config_val("values")),
+      cache(config_val("size")), hits(0), misses(0) {}
+
+std::string CacheSimulation::name() const { return "LA::Etc::CacheSimulation"; }
+
+void CacheSimulation::run(int iteration_id) {
+  for (int i = 0; i < 1000; i++) {
+    char key_buf[32];
+    snprintf(key_buf, sizeof(key_buf), "item_%d",
+             Helper::next_int(values_size));
+    std::string key(key_buf);
+
+    auto value = cache.get(key);
+    if (value.has_value()) {
+      hits++;
+      char val_buf[32];
+      snprintf(val_buf, sizeof(val_buf), "updated_%d", iteration_id);
+      cache.put(key, std::string(val_buf));
+    } else {
+      misses++;
+      char val_buf[32];
+      snprintf(val_buf, sizeof(val_buf), "new_%d", iteration_id);
+      cache.put(key, std::string(val_buf));
+    }
+  }
+}
+
+uint32_t CacheSimulation::checksum() {
+  uint32_t result = result_val;
+  result = (result << 5) + hits;
+  result = (result << 5) + misses;
+  result = (result << 5) + static_cast<uint32_t>(cache.size());
+  return result;
+}
+
+CalculatorAst::Parser::Parser(const std::string &input_str)
+    : input(input_str), pos(0), len(input_str.size()) {
+  current_char = len > 0 ? input[0] : CHAR_EOF;
+}
+
+void CalculatorAst::Parser::advance() {
+  pos++;
+  if (pos >= len) {
+    current_char = CHAR_EOF;
+  } else {
+    current_char = input[pos];
+  }
+}
+
+void CalculatorAst::Parser::skip_whitespace() {
+  while (is_whitespace(current_char))
+    advance();
+}
+
+CalculatorAst::Node CalculatorAst::Parser::parse_number() {
+  int64_t v = 0;
+  while (is_digit(current_char)) {
+    v = v * 10 + (current_char - CHAR_ZERO);
+    advance();
+  }
+  return Node(Number{v});
+}
+
+CalculatorAst::Node CalculatorAst::Parser::parse_variable() {
+  size_t start = pos;
+  while (is_letter(current_char) || is_digit(current_char))
+    advance();
+  std::string var_name = input.substr(start, pos - start);
+
+  skip_whitespace();
+  if (current_char == CHAR_EQUALS) {
+    advance();
+    auto expr = parse_expression();
+    return Node(std::make_unique<Assignment>(var_name, std::move(expr)));
+  }
+  return Node(Variable{var_name});
+}
+
+CalculatorAst::Node CalculatorAst::Parser::parse_factor() {
+  skip_whitespace();
+
+  if (is_digit(current_char))
+    return parse_number();
+  if (is_letter(current_char))
+    return parse_variable();
+  if (current_char == CHAR_LPAREN) {
+    advance();
+    auto node = parse_expression();
+    skip_whitespace();
+    if (current_char == CHAR_RPAREN)
+      advance();
+    return node;
+  }
+  advance();
+  return Node(Number{0});
+}
+
+CalculatorAst::Node CalculatorAst::Parser::parse_term() {
+  auto node = parse_factor();
+
+  while (true) {
+    skip_whitespace();
+
+    if (current_char == CHAR_STAR || current_char == CHAR_SLASH ||
+        current_char == CHAR_PERCENT) {
+      char op = current_char;
+      advance();
+      auto right = parse_factor();
+      node = Node(
+          std::make_unique<BinaryOp>(op, std::move(node), std::move(right)));
+    } else
+      break;
+  }
+  return node;
+}
+
+CalculatorAst::Node CalculatorAst::Parser::parse_expression() {
+  auto node = parse_term();
+
+  while (true) {
+    skip_whitespace();
+
+    if (current_char == CHAR_PLUS || current_char == CHAR_MINUS) {
+      char op = current_char;
+      advance();
+      auto right = parse_term();
+      node = Node(
+          std::make_unique<BinaryOp>(op, std::move(node), std::move(right)));
+    } else
+      break;
+  }
+  return node;
+}
+
+std::vector<CalculatorAst::Node> CalculatorAst::Parser::parse() {
+  expressions.clear();
+
+  while (current_char != CHAR_EOF) {
+    skip_whitespace();
+    if (current_char == CHAR_EOF)
+      break;
+
+    expressions.push_back(parse_expression());
+
+    skip_whitespace();
+    while (current_char == CHAR_NEWLINE) {
+      advance();
+      skip_whitespace();
+    }
+  }
+  return std::move(expressions);
+}
+
+CalculatorAst::CalculatorAst() : result_val(0), n(config_val("operations")) {}
+
+std::string CalculatorAst::name() const { return "LA::Calculator::Ast"; }
+
+std::string CalculatorAst::generate_random_program(int64_t n) {
+  std::ostringstream os;
+  os << "v0 = 1\n";
+  for (int i = 0; i < 10; i++) {
+    int v = i + 1;
+    os << "v" << v << " = v" << (v - 1) << " + " << v << "\n";
+  }
+  for (int64_t i = 0; i < n; i++) {
+    int v = static_cast<int>(i + 10);
+    os << "v" << v << " = v" << (v - 1) << " + ";
+    switch (Helper::next_int(10)) {
+    case 0:
+      os << "(v" << (v - 1) << " / 3) * 4 - " << i << " / (3 + (18 - v"
+         << (v - 2) << ")) % v" << (v - 3) << " + 2 * ((9 - v" << (v - 6)
+         << ") * (v" << (v - 5) << " + 7))";
+      break;
+    case 1:
+      os << "v" << (v - 1) << " + (v" << (v - 2) << " + v" << (v - 3) << ") * v"
+         << (v - 4) << " - (v" << (v - 5) << " / v" << (v - 6) << ")";
+      break;
+    case 2:
+      os << "(3789 - (((v" << (v - 7) << ")))) + 1";
+      break;
+    case 3:
+      os << "4/2 * (1-3) + v" << (v - 9) << "/v" << (v - 5);
+      break;
+    case 4:
+      os << "1+2+3+4+5+6+v" << (v - 1);
+      break;
+    case 5:
+      os << "(99999 / v" << (v - 3) << ")";
+      break;
+    case 6:
+      os << "0 + 0 - v" << (v - 8);
+      break;
+    case 7:
+      os << "((((((((((v" << (v - 6) << ")))))))))) * 2";
+      break;
+    case 8:
+      os << i << " * (v" << (v - 1) << "%6)%7";
+      break;
+    case 9:
+      os << "(1)/(0-v" << (v - 5) << ") + (v" << (v - 7) << ")";
+      break;
+    }
+    os << "\n";
+  }
+  return os.str();
+}
+
+void CalculatorAst::prepare() { text = generate_random_program(n); }
+
+void CalculatorAst::run(int iteration_id) {
+  (void)iteration_id;
+  Parser parser(text);
+  expressions = parser.parse();
+  result_val += expressions.size();
+  if (!expressions.empty() &&
+      std::holds_alternative<std::unique_ptr<Assignment>>(
+          expressions.back().data)) {
+    auto &assign =
+        *std::get<std::unique_ptr<Assignment>>(expressions.back().data);
+    result_val += Helper::checksum(assign.var);
+  }
+}
+
+uint32_t CalculatorAst::checksum() { return result_val; }
+
+int64_t CalculatorInterpreter::Interpreter::simple_div(int64_t a, int64_t b) {
+  if (b == 0)
+    return 0;
+  if (a == INT64_MIN && b == -1)
+    return INT64_MIN;
+  return a / b;
+}
+
+int64_t CalculatorInterpreter::Interpreter::simple_mod(int64_t a, int64_t b) {
+  if (b == 0)
+    return 0;
+  if (a == INT64_MIN && b == -1)
+    return 0;
+  return a % b;
+}
+
+int64_t CalculatorInterpreter::Interpreter::Evaluator::operator()(
+    const CalculatorAst::Number &n) const {
+  return n.value;
+}
+
+int64_t CalculatorInterpreter::Interpreter::Evaluator::operator()(
+    const CalculatorAst::Variable &v) const {
+  auto it = variables.find(v.name);
+  return (it != variables.end()) ? it->second : 0;
+}
+
+int64_t CalculatorInterpreter::Interpreter::Evaluator::operator()(
+    const std::unique_ptr<CalculatorAst::BinaryOp> &binop) const {
+  int64_t left = std::visit(*this, binop->left.data);
+  int64_t right = std::visit(*this, binop->right.data);
+  uint64_t uleft = static_cast<uint64_t>(left);
+  uint64_t uright = static_cast<uint64_t>(right);
+
+  switch (binop->op) {
+  case '+':
+    return static_cast<int64_t>(uleft + uright);
+  case '-':
+    return static_cast<int64_t>(uleft - uright);
+  case '*':
+    return static_cast<int64_t>(uleft * uright);
+  case '/':
+    return simple_div(left, right);
+  case '%':
+    return simple_mod(left, right);
+  default:
+    return 0;
+  }
+}
+
+int64_t CalculatorInterpreter::Interpreter::Evaluator::operator()(
+    const std::unique_ptr<CalculatorAst::Assignment> &assign) const {
+  int64_t value = std::visit(*this, assign->expr.data);
+  variables[assign->var] = value;
+  return value;
+}
+
+int64_t CalculatorInterpreter::Interpreter::run(
+    const std::vector<CalculatorAst::Node> &expressions) {
+  int64_t result = 0;
+  Evaluator evaluator(variables);
+  for (const auto &expr : expressions)
+    result = std::visit(evaluator, expr.data);
+  return result;
+}
+
+CalculatorInterpreter::CalculatorInterpreter() : result_val(0) {
+  n = config_val("operations");
+}
+
+std::string CalculatorInterpreter::name() const {
+  return "LA::Calculator::Interpreter";
+}
+
+void CalculatorInterpreter::prepare() {
+  CalculatorAst ca;
+  ca.n = n;
+  ca.prepare();
+  ca.run(0);
+  ast = ca.take_ast();
+}
+
+void CalculatorInterpreter::run(int iteration_id) {
+  (void)iteration_id;
+  Interpreter interpreter;
+  int64_t result = interpreter.run(ast);
+  result_val += result;
+}
+
+uint32_t CalculatorInterpreter::checksum() { return result_val; }
+
+std::vector<uint8_t> generate_test_data(int64_t size) {
+  const char *pattern = "ABRACADABRA";
+  size_t pattern_len = strlen(pattern);
+  std::vector<uint8_t> data(static_cast<size_t>(size));
+
+  for (int64_t i = 0; i < size; i++) {
+    data[static_cast<size_t>(i)] = pattern[i % pattern_len];
+  }
+
+  return data;
+}
+
+BWTEncode::BWTEncode()
+    : size_val(config_val("size")), bwt_result({}, 0), result_val(0) {}
+
+std::string BWTEncode::name() const { return "LA::Compress::BWTEncode"; }
+
+void BWTEncode::prepare() { test_data = generate_test_data(size_val); }
+
+BWTEncode::BWTResult
+BWTEncode::bwt_transform(const std::vector<uint8_t> &input) {
+  size_t n = input.size();
+  if (n == 0)
+    return BWTResult({}, 0);
+
+  int32_t counts[256] = {0};
+  for (uint8_t byte : input)
+    counts[byte]++;
+
+  int32_t positions[256] = {0};
+  int32_t total = 0;
+  for (int i = 0; i < 256; i++) {
+    positions[i] = total;
+    total += counts[i];
+  }
+
+  std::vector<size_t> sa(n);
+  int32_t temp_counts[256] = {0};
+  for (size_t i = 0; i < n; i++) {
+    uint8_t byte = input[i];
+    size_t pos = positions[byte] + temp_counts[byte];
+    sa[pos] = i;
+    temp_counts[byte]++;
+  }
+
+  if (n > 1) {
+    std::vector<int32_t> rank(n, 0);
+    int32_t current_rank = 0;
+    uint8_t prev_char = input[sa[0]];
+
+    for (size_t i = 0; i < n; i++) {
+      size_t idx = sa[i];
+      uint8_t curr_char = input[idx];
+      if (curr_char != prev_char) {
+        current_rank++;
+        prev_char = curr_char;
+      }
+      rank[idx] = current_rank;
+    }
+
+    size_t k = 1;
+    while (k < n) {
+      std::vector<std::pair<int32_t, int32_t>> pairs(n);
+      for (size_t i = 0; i < n; i++)
+        pairs[i] = {rank[i], rank[(i + k) % n]};
+
+      std::sort(sa.begin(), sa.end(), [&pairs](size_t a, size_t b) {
+        const auto &pa = pairs[a];
+        const auto &pb = pairs[b];
+        return pa.first != pb.first ? pa.first < pb.first
+                                    : pa.second < pb.second;
+      });
+
+      std::vector<int32_t> new_rank(n, 0);
+      new_rank[sa[0]] = 0;
+      for (size_t i = 1; i < n; i++)
+        new_rank[sa[i]] =
+            new_rank[sa[i - 1]] + (pairs[sa[i - 1]] != pairs[sa[i]] ? 1 : 0);
+
+      rank = std::move(new_rank);
+      k *= 2;
+    }
+  }
+
+  std::vector<uint8_t> transformed(n);
+  int32_t original_idx = 0;
+
+  for (size_t i = 0; i < n; i++) {
+    size_t suffix = sa[i];
+    if (suffix == 0) {
+      transformed[i] = input[n - 1];
+      original_idx = static_cast<int32_t>(i);
+    } else {
+      transformed[i] = input[suffix - 1];
+    }
+  }
+
+  return BWTResult(std::move(transformed), original_idx);
+}
+
+void BWTEncode::run(int iteration_id) {
+  (void)iteration_id;
+  bwt_result = bwt_transform(test_data);
+  result_val += static_cast<uint32_t>(bwt_result.transformed.size());
+}
+
+uint32_t BWTEncode::checksum() { return result_val; }
+
+BWTDecode::BWTDecode()
+    : size_val(config_val("size")), bwt_result({}, 0), result_val(0) {}
+
+std::string BWTDecode::name() const { return "LA::Compress::BWTDecode"; }
+
+void BWTDecode::prepare() {
+  BWTEncode encoder;
+  encoder.size_val = size_val;
+  encoder.prepare();
+  encoder.run(0);
+  test_data = encoder.test_data;
+  bwt_result = encoder.bwt_result;
+}
+
+std::vector<uint8_t>
+BWTDecode::bwt_inverse(const BWTEncode::BWTResult &bwt_result) {
+  const auto &bwt = bwt_result.transformed;
+  size_t n = bwt.size();
+  if (n == 0)
+    return {};
+
+  int32_t counts[256] = {0};
+  for (uint8_t byte : bwt)
+    counts[byte]++;
+
+  int32_t positions[256] = {0};
+  int32_t total = 0;
+  for (int i = 0; i < 256; i++) {
+    positions[i] = total;
+    total += counts[i];
+  }
+
+  std::vector<size_t> next(n, 0);
+  int32_t temp_counts[256] = {0};
+
+  for (size_t i = 0; i < n; i++) {
+    uint8_t byte = bwt[i];
+    size_t pos = static_cast<size_t>(positions[byte] + temp_counts[byte]);
+    next[pos] = i;
+    temp_counts[byte]++;
+  }
+
+  std::vector<uint8_t> result(n);
+  size_t idx = static_cast<size_t>(bwt_result.original_idx);
+
+  for (size_t i = 0; i < n; i++) {
+    idx = next[idx];
+    result[i] = bwt[idx];
+  }
+
+  return result;
+}
+
+void BWTDecode::run(int iteration_id) {
+  (void)iteration_id;
+  inverted = bwt_inverse(bwt_result);
+  result_val += static_cast<uint32_t>(inverted.size());
+}
+
+uint32_t BWTDecode::checksum() {
+  if (inverted == test_data)
+    result_val += 100000;
+  return result_val;
+}
+
+HuffEncode::HuffEncode()
+    : size_val(config_val("size")), encoded({}, 0, {}), result_val(0) {}
+
+std::string HuffEncode::name() const { return "LA::Compress::HuffEncode"; }
+
+void HuffEncode::prepare() { test_data = generate_test_data(size_val); }
+
+std::shared_ptr<HuffEncode::HuffmanNode>
+HuffEncode::build_huffman_tree(const std::vector<int32_t> &frequencies) {
+  std::vector<std::shared_ptr<HuffmanNode>> nodes;
+  for (int i = 0; i < 256; i++)
+    if (frequencies[i] > 0)
+      nodes.push_back(std::make_shared<HuffmanNode>(frequencies[i],
+                                                    static_cast<uint8_t>(i)));
+
+  std::sort(nodes.begin(), nodes.end(), [](const auto &a, const auto &b) {
+    return a->frequency < b->frequency;
+  });
+
+  if (nodes.size() == 1) {
+    auto node = nodes[0];
+    auto root = std::make_shared<HuffmanNode>(node->frequency, 0, false);
+    root->left = node;
+    root->right = std::make_shared<HuffmanNode>(0, 0);
+    return root;
+  }
+
+  while (nodes.size() > 1) {
+    auto left = nodes[0], right = nodes[1];
+    nodes.erase(nodes.begin());
+    nodes.erase(nodes.begin());
+    auto parent = std::make_shared<HuffmanNode>(
+        left->frequency + right->frequency, 0, false);
+    parent->left = left;
+    parent->right = right;
+    auto pos = std::lower_bound(nodes.begin(), nodes.end(), parent,
+                                [](const auto &n, const auto &p) {
+                                  return n->frequency < p->frequency;
+                                });
+    nodes.insert(pos, parent);
+  }
+  return nodes[0];
+}
+
+void HuffEncode::build_huffman_codes(const std::shared_ptr<HuffmanNode> &node,
+                                     int32_t code, int32_t length,
+                                     HuffmanCodes &codes) {
+  if (node->is_leaf) {
+    if (length > 0 || node->byte_val != 0) {
+      int idx = node->byte_val;
+      codes.code_lengths[idx] = length;
+      codes.codes[idx] = code;
+    }
+  } else {
+    if (node->left)
+      build_huffman_codes(node->left, code << 1, length + 1, codes);
+    if (node->right)
+      build_huffman_codes(node->right, (code << 1) | 1, length + 1, codes);
+  }
+}
+
+HuffEncode::EncodedResult
+HuffEncode::huffman_encode(const std::vector<uint8_t> &data,
+                           const HuffmanCodes &codes,
+                           const std::vector<int32_t> &frequencies) {
+  std::vector<uint8_t> result;
+  result.reserve(data.size() * 2);
+  uint8_t current_byte = 0;
+  int32_t bit_pos = 0, total_bits = 0;
+
+  for (uint8_t byte : data) {
+    int idx = byte;
+    int32_t code = codes.codes[idx], length = codes.code_lengths[idx];
+    for (int i = length - 1; i >= 0; i--) {
+      if ((code & (1 << i)) != 0)
+        current_byte |= 1 << (7 - bit_pos);
+      bit_pos++;
+      total_bits++;
+      if (bit_pos == 8) {
+        result.push_back(current_byte);
+        current_byte = 0;
+        bit_pos = 0;
+      }
+    }
+  }
+  if (bit_pos > 0)
+    result.push_back(current_byte);
+  return EncodedResult(std::move(result), total_bits, frequencies);
+}
+
+void HuffEncode::run(int iteration_id) {
+  (void)iteration_id;
+  std::vector<int32_t> frequencies(256, 0);
+  for (uint8_t byte : test_data)
+    frequencies[byte]++;
+  auto tree = build_huffman_tree(frequencies);
+  HuffmanCodes codes;
+  build_huffman_codes(tree, 0, 0, codes);
+  encoded = huffman_encode(test_data, codes, frequencies);
+  result_val += static_cast<uint32_t>(encoded.data.size());
+}
+
+uint32_t HuffEncode::checksum() { return result_val; }
+
+HuffDecode::HuffDecode()
+    : size_val(config_val("size")), encoded({}, 0, {}), result_val(0) {}
+
+std::string HuffDecode::name() const { return "LA::Compress::HuffDecode"; }
+
+void HuffDecode::prepare() {
+  test_data = generate_test_data(size_val);
+  HuffEncode encoder;
+  encoder.size_val = size_val;
+  encoder.prepare();
+  encoder.run(0);
+  encoded = encoder.encoded;
+}
+
+std::vector<uint8_t>
+HuffDecode::huffman_decode(const std::vector<uint8_t> &encoded,
+                           const std::shared_ptr<HuffEncode::HuffmanNode> &root,
+                           int32_t bit_count) {
+  std::vector<uint8_t> result(bit_count);
+  size_t result_size = 0;
+  const HuffEncode::HuffmanNode *current_node = root.get();
+  int32_t bits_processed = 0;
+  size_t byte_index = 0;
+
+  while (bits_processed < bit_count && byte_index < encoded.size()) {
+    uint8_t byte_val = encoded[byte_index++];
+    for (int bit_pos = 7; bit_pos >= 0 && bits_processed < bit_count;
+         bit_pos--) {
+      bool bit = ((byte_val >> bit_pos) & 1) == 1;
+      current_node = bit ? current_node->right.get() : current_node->left.get();
+      bits_processed++;
+      if (current_node->is_leaf) {
+        result[result_size++] = current_node->byte_val;
+        current_node = root.get();
+      }
+    }
+  }
+  result.resize(result_size);
+  return result;
+}
+
+void HuffDecode::run(int iteration_id) {
+  (void)iteration_id;
+  auto tree = HuffEncode::build_huffman_tree(encoded.frequencies);
+  decoded = huffman_decode(encoded.data, tree, encoded.bit_count);
+  result_val += static_cast<uint32_t>(decoded.size());
+}
+
+uint32_t HuffDecode::checksum() {
+  uint32_t res = result_val;
+  if (decoded == test_data)
+    res += 100000;
+  return res;
+}
+
+ArithEncode::ArithEncode() { size_val = config_val("size"); }
+
+std::string ArithEncode::name() const { return "LA::Compress::ArithEncode"; }
+
+void ArithEncode::prepare() { test_data = generate_test_data(size_val); }
+
+ArithEncode::ArithFreqTable::ArithFreqTable(
+    const std::vector<int32_t> &frequencies)
+    : total(0), low(256, 0), high(256, 0) {
+  for (int32_t f : frequencies)
+    total += f;
+  int32_t cum = 0;
+  for (int i = 0; i < 256; i++) {
+    low[i] = cum;
+    cum += frequencies[i];
+    high[i] = cum;
+  }
+}
+
+void ArithEncode::BitOutputStream::write_bit(int32_t bit) {
+  buffer = (buffer << 1) | (bit & 1);
+  bit_pos++;
+  bits_written++;
+  if (bit_pos == 8) {
+    bytes.push_back(buffer);
+    buffer = 0;
+    bit_pos = 0;
+  }
+}
+
+std::vector<uint8_t> ArithEncode::BitOutputStream::flush() {
+  if (bit_pos > 0) {
+    buffer <<= (8 - bit_pos);
+    bytes.push_back(buffer);
+  }
+  return bytes;
+}
+
+void ArithEncode::BitOutputStream::clear() {
+  buffer = 0;
+  bit_pos = 0;
+  bytes.clear();
+  bits_written = 0;
+}
+
+ArithEncode::ArithEncodedResult
+ArithEncode::arith_encode(const std::vector<uint8_t> &data) {
+  std::vector<int32_t> frequencies(256, 0);
+  for (uint8_t byte : data)
+    frequencies[byte]++;
+  ArithFreqTable freq_table(frequencies);
+  uint64_t low = 0, high = 0xFFFFFFFF;
+  int32_t pending = 0;
+  BitOutputStream output;
+
+  for (uint8_t byte : data) {
+    int32_t idx = byte;
+    uint64_t range = high - low + 1;
+    high = low + (range * freq_table.high[idx] / freq_table.total) - 1;
+    low = low + (range * freq_table.low[idx] / freq_table.total);
+
+    while (true) {
+      if (high < 0x80000000) {
+        output.write_bit(0);
+        for (int i = 0; i < pending; i++)
+          output.write_bit(1);
+        pending = 0;
+      } else if (low >= 0x80000000) {
+        output.write_bit(1);
+        for (int i = 0; i < pending; i++)
+          output.write_bit(0);
+        pending = 0;
+        low -= 0x80000000;
+        high -= 0x80000000;
+      } else if (low >= 0x40000000 && high < 0xC0000000) {
+        pending++;
+        low -= 0x40000000;
+        high -= 0x40000000;
+      } else
+        break;
+      low <<= 1;
+      high = (high << 1) | 1;
+      high &= 0xFFFFFFFF;
+    }
+  }
+
+  pending++;
+  if (low < 0x40000000) {
+    output.write_bit(0);
+    for (int i = 0; i < pending; i++)
+      output.write_bit(1);
+  } else {
+    output.write_bit(1);
+    for (int i = 0; i < pending; i++)
+      output.write_bit(0);
+  }
+
+  return ArithEncodedResult(output.flush(), output.get_bits_written(),
+                            frequencies);
+}
+
+void ArithEncode::run(int iteration_id) {
+  (void)iteration_id;
+  encoded = arith_encode(test_data);
+  result_val += static_cast<uint32_t>(encoded.data.size());
+}
+
+uint32_t ArithEncode::checksum() { return result_val; }
+
+ArithDecode::ArithDecode() : size_val(config_val("size")), result_val(0) {}
+
+std::string ArithDecode::name() const { return "LA::Compress::ArithDecode"; }
+
+void ArithDecode::prepare() {
+  test_data = generate_test_data(size_val);
+  ArithEncode encoder;
+  encoder.size_val = size_val;
+  encoder.prepare();
+  encoder.run(0);
+  encoded = encoder.encoded;
+}
+
+ArithDecode::BitInputStream::BitInputStream(const std::vector<uint8_t> &b)
+    : bytes(b) {
+  if (!bytes.empty())
+    current_byte = bytes[0];
+}
+
+int32_t ArithDecode::BitInputStream::read_bit() {
+  if (bit_pos == 8) {
+    byte_pos++;
+    bit_pos = 0;
+    current_byte = byte_pos < bytes.size() ? bytes[byte_pos] : 0;
+  }
+  int32_t bit = (current_byte >> (7 - bit_pos)) & 1;
+  bit_pos++;
+  return bit;
+}
+
+std::vector<uint8_t>
+ArithDecode::arith_decode(const ArithEncode::ArithEncodedResult &encoded) {
+  const auto &frequencies = encoded.frequencies;
+  int32_t total = 0;
+  for (int32_t f : frequencies)
+    total += f;
+  int32_t data_size = total;
+
+  std::array<int32_t, 256> low_table = {0}, high_table = {0};
+  int32_t cum = 0;
+  for (int i = 0; i < 256; i++) {
+    low_table[i] = cum;
+    cum += frequencies[i];
+    high_table[i] = cum;
+  }
+
+  std::vector<uint8_t> result(data_size);
+  BitInputStream input(encoded.data);
+
+  uint64_t value = 0;
+  for (int i = 0; i < 32; i++)
+    value = (value << 1) | input.read_bit();
+
+  uint64_t low = 0, high = 0xFFFFFFFF;
+
+  for (int32_t j = 0; j < data_size; j++) {
+    uint64_t range = high - low + 1;
+    uint64_t scaled = ((value - low + 1) * total - 1) / range;
+
+    auto it = std::upper_bound(high_table.begin(), high_table.end(), scaled);
+    uint8_t symbol = std::distance(high_table.begin(), it);
+    result[j] = symbol;
+
+    high = low + (range * high_table[symbol] / total) - 1;
+    low = low + (range * low_table[symbol] / total);
+
+    while (true) {
+      if (high < 0x80000000) {
+      } else if (low >= 0x80000000) {
+        value -= 0x80000000;
+        low -= 0x80000000;
+        high -= 0x80000000;
+      } else if (low >= 0x40000000 && high < 0xC0000000) {
+        value -= 0x40000000;
+        low -= 0x40000000;
+        high -= 0x40000000;
+      } else
+        break;
+      low <<= 1;
+      high = (high << 1) | 1;
+      value = (value << 1) | input.read_bit();
+    }
+  }
+  return result;
+}
+
+void ArithDecode::run(int iteration_id) {
+  (void)iteration_id;
+  decoded = arith_decode(encoded);
+  result_val += static_cast<uint32_t>(decoded.size());
+}
+
+uint32_t ArithDecode::checksum() {
+  if (decoded == test_data)
+    result_val += 100000;
+  return result_val;
+}
+
+LZWEncode::LZWEncode() : size_val(config_val("size")), result_val(0) {}
+
+std::string LZWEncode::name() const { return "LA::Compress::LZWEncode"; }
+
+void LZWEncode::prepare() { test_data = generate_test_data(size_val); }
+
+LZWEncode::LZWResult LZWEncode::lzw_encode(const std::vector<uint8_t> &input) {
+  if (input.empty())
+    return LZWResult();
+
+  std::unordered_map<std::string, int32_t> dict;
+  dict.reserve(4096);
+  for (int i = 0; i < 256; i++)
+    dict[std::string(1, static_cast<char>(i))] = i;
+
+  int32_t next_code = 256;
+  std::vector<uint8_t> result;
+  result.reserve(input.size() * 2);
+  std::string current(1, static_cast<char>(input[0]));
+
+  for (size_t i = 1; i < input.size(); i++) {
+    char next_char(static_cast<char>(input[i]));
+    std::string new_str = current + next_char;
+    if (dict.find(new_str) != dict.end()) {
+      current = new_str;
+    } else {
+      int32_t code = dict[current];
+      result.push_back((code >> 8) & 0xFF);
+      result.push_back(code & 0xFF);
+      dict[new_str] = next_code++;
+      current = std::string(1, next_char);
+    }
+  }
+
+  int32_t code = dict[current];
+  result.push_back((code >> 8) & 0xFF);
+  result.push_back(code & 0xFF);
+  return LZWResult(result, next_code);
+}
+
+void LZWEncode::run(int iteration_id) {
+  (void)iteration_id;
+  encoded = lzw_encode(test_data);
+  result_val += static_cast<uint32_t>(encoded.data.size());
+}
+
+uint32_t LZWEncode::checksum() { return result_val; }
+
+LZWDecode::LZWDecode() : size_val(config_val("size")), result_val(0) {}
+
+std::string LZWDecode::name() const { return "LA::Compress::LZWDecode"; }
+
+void LZWDecode::prepare() {
+  test_data = generate_test_data(size_val);
+  LZWEncode encoder;
+  encoder.size_val = size_val;
+  encoder.prepare();
+  encoder.run(0);
+  encoded = encoder.encoded;
+}
+
+std::vector<uint8_t>
+LZWDecode::lzw_decode(const LZWEncode::LZWResult &encoded) {
+  if (encoded.data.empty())
+    return {};
+
+  std::vector<std::string> dict;
+  dict.reserve(4096);
+  for (int i = 0; i < 256; i++)
+    dict.emplace_back(1, static_cast<char>(i));
+
+  std::vector<uint8_t> result;
+  result.reserve(encoded.data.size() * 2);
+  const auto &data = encoded.data;
+  size_t pos = 0;
+
+  uint16_t high = data[pos], low = data[pos + 1];
+  int32_t old_code = (high << 8) | low;
+  pos += 2;
+
+  const std::string &old_str = dict[old_code];
+  result.insert(result.end(), old_str.begin(), old_str.end());
+  int32_t next_code = 256;
+
+  while (pos < data.size()) {
+    high = data[pos];
+    low = data[pos + 1];
+    int32_t new_code = (high << 8) | low;
+    pos += 2;
+
+    std::string new_str;
+    if (new_code < static_cast<int32_t>(dict.size())) {
+      new_str = dict[new_code];
+    } else if (new_code == next_code) {
+      new_str = dict[old_code] + dict[old_code][0];
+    } else {
+      return {};
+    }
+
+    result.insert(result.end(), new_str.begin(), new_str.end());
+    dict.emplace_back(dict[old_code] + new_str[0]);
+    next_code++;
+    old_code = new_code;
+  }
+  return result;
+}
+
+void LZWDecode::run(int iteration_id) {
+  (void)iteration_id;
+  decoded = lzw_decode(encoded);
+  result_val += static_cast<uint32_t>(decoded.size());
+}
+
+uint32_t LZWDecode::checksum() {
+  if (decoded == test_data)
+    result_val += 100000;
+  return result_val;
+}
+
+namespace csvm {
+
+inline std::string_view make_view(std::string_view data, size_t b, size_t e,
+                                  bool quoted) {
+  (void)quoted;
+  return data.substr(b, e - b);
+}
+
+static std::string_view trimmed(std::string_view s) {
+  size_t b = 0, e = s.size();
+  auto is_ws = [](char c) {
+    return c == ' ' || c == '\t' || c == '\r' || c == '\n';
+  };
+  while (b < e && is_ws(s[b]))
+    ++b;
+  while (e > b && is_ws(s[e - 1]))
+    --e;
+  return s.substr(b, e - b);
+}
+
+static size_t parse_record(std::string_view data, size_t pos,
+                           std::vector<std::string_view> &out, char delim = ',',
+                           char quote = '"') {
+  out.clear();
+  const size_t n = data.size();
+  size_t field_begin = pos;
+  bool in_quotes = false;
+  bool field_quoted = false;
+
+  while (pos < n) {
+    char c = data[pos];
+
+    if (in_quotes) {
+      if (c == quote) {
+        if (pos + 1 < n && data[pos + 1] == quote) {
+          pos += 2;
+          continue;
+        }
+        in_quotes = false;
+        ++pos;
+        continue;
+      }
+      ++pos;
+      continue;
+    }
+
+    if (c == quote && pos == field_begin) {
+      in_quotes = true;
+      field_quoted = true;
+      ++pos;
+      field_begin = pos;
+      continue;
+    }
+    if (c == delim) {
+      out.push_back(make_view(data, field_begin, pos, field_quoted));
+      field_quoted = false;
+      ++pos;
+      field_begin = pos;
+      continue;
+    }
+    if (c == '\n') {
+      out.push_back(make_view(data, field_begin, pos, field_quoted));
+      return pos + 1;
+    }
+    if (c == '\r' && pos + 1 < n && data[pos + 1] == '\n') {
+      out.push_back(make_view(data, field_begin, pos, field_quoted));
+      return pos + 2;
+    }
+    ++pos;
+  }
+
+  out.push_back(make_view(data, field_begin, pos, field_quoted));
+  return pos;
+}
+
+class Parser {
+public:
+  Parser(std::string_view data) : data_(data) {}
+
+  struct Row {
+    std::vector<std::string_view> fields;
+
+    std::vector<std::string_view> cells(size_t i0, size_t i1, size_t i2) const {
+      std::vector<std::string_view> r(3);
+      if (i0 < fields.size())
+        r[0] = fields[i0];
+      if (i1 < fields.size())
+        r[1] = fields[i1];
+      if (i2 < fields.size())
+        r[2] = fields[i2];
+      return r;
+    }
+  };
+
+  class iterator {
+  public:
+    iterator(const Parser *p, size_t pos) : p_(p), pos_(pos) {
+      if (pos_ < p_->data_.size()) {
+        pos_ = parse_record(p_->data_, pos_, row_.fields);
+        has_ = true;
+      } else {
+        has_ = false;
+      }
+    }
+    bool operator!=(const iterator &o) const { return has_ != o.has_; }
+    const Row &operator*() const { return row_; }
+    iterator &operator++() {
+      if (pos_ < p_->data_.size()) {
+        pos_ = parse_record(p_->data_, pos_, row_.fields);
+        has_ = true;
+      } else {
+        has_ = false;
+      }
+      return *this;
+    }
+
+  private:
+    const Parser *p_;
+    size_t pos_;
+    Row row_;
+    bool has_ = false;
+  };
+
+  iterator begin() const { return iterator(this, 0); }
+  iterator end() const { return iterator(this, data_.size()); }
+
+private:
+  std::string_view data_;
+};
+
+} // namespace csvm
+CsvParse::CsvParse() : rows(config_val("rows")), result_val(0) {}
+
+std::string CsvParse::name() const { return "LA::CSV::Parse"; }
+
+void CsvParse::prepare() {
+  std::ostringstream ss;
+  ss << std::fixed << std::setprecision(10);
+
+  for (int i = 0; i < rows; i++) {
+    char c = 'A' + (i % 26);
+    double x = Helper::next_float();
+    double z = Helper::next_float();
+    double y = Helper::next_float();
+    ss << '"' << "point " << c << "\\n, \"\"" << (i % 100) << "\"\"\"" << ','
+       << x << ',' << ',' << z << ',' << '"' << '['
+       << (i % 2 == 0 ? "true" : "false") << "\\n, " << (i % 100) << ']' << '"'
+       << ',' << y << '\n';
+  }
+
+  data = ss.str();
+}
+
+void CsvParse::run(int iteration_id) {
+  (void)iteration_id;
+  csvm::Parser parser(data);
+
+  std::vector<Point> points;
+
+  for (const auto &row : parser) {
+    auto cells = row.cells(1, 3, 5);
+
+    double x = std::stod(std::string(csvm::trimmed(cells[0])));
+    double z = std::stod(std::string(csvm::trimmed(cells[2])));
+    double y = std::stod(std::string(csvm::trimmed(cells[1])));
+
+    points.emplace_back(x, y, z);
+  }
+
+  if (points.empty())
+    return;
+
+  double x_sum = 0.0, y_sum = 0.0, z_sum = 0.0;
+  for (const auto &p : points) {
+    x_sum += p.x;
+    y_sum += p.y;
+    z_sum += p.z;
+  }
+
+  double len = static_cast<double>(points.size());
+  double x_avg = x_sum / len;
+  double y_avg = y_sum / len;
+  double z_avg = z_sum / len;
+
+  result_val += Helper::checksum_f64(x_avg) + Helper::checksum_f64(y_avg) +
+                Helper::checksum_f64(z_avg);
+}
+
+uint32_t CsvParse::checksum() { return result_val + Helper::checksum(data); }
+
+std::vector<std::pair<std::string, std::string>>
+generate_pair_strings(int64_t n, int64_t m) {
+  std::vector<std::pair<std::string, std::string>> pairs;
+  pairs.reserve(n);
+
+  for (int64_t i = 0; i < n; ++i) {
+    int len1 = Helper::next_int(m) + 4;
+    int len2 = Helper::next_int(m) + 4;
+
+    std::string str1, str2;
+    str1.reserve(len1);
+    str2.reserve(len2);
+
+    for (int j = 0; j < len1; ++j)
+      str1 += 'a' + Helper::next_int(10);
+    for (int j = 0; j < len2; ++j)
+      str2 += 'a' + Helper::next_int(10);
+
+    pairs.emplace_back(std::move(str1), std::move(str2));
+  }
+  return pairs;
+}
+
+Jaro::Jaro()
+    : count(config_val("count")), size(config_val("size")), result_val(0) {}
+
+void Jaro::prepare() { pairs = generate_pair_strings(count, size); }
+
+double Jaro::jaro(const std::string &s1, const std::string &s2) {
+  size_t len1 = s1.size();
+  size_t len2 = s2.size();
+
+  if (len1 == 0 || len2 == 0)
+    return 0.0;
+
+  size_t match_dist = std::max(len1, len2) / 2;
+  if (match_dist > 0)
+    match_dist -= 1;
+
+  std::vector<bool> s1_matches(len1, false);
+  std::vector<bool> s2_matches(len2, false);
+
+  int matches = 0;
+  for (size_t i = 0; i < len1; ++i) {
+    size_t start = i > match_dist ? i - match_dist : 0;
+    size_t end = std::min<size_t>(len2 - 1, i + match_dist);
+    for (size_t j = start; j <= end; ++j) {
+      if (!s2_matches[j] && s1[i] == s2[j]) {
+        s1_matches[i] = true;
+        s2_matches[j] = true;
+        matches++;
+        break;
+      }
+    }
+  }
+
+  if (matches == 0)
+    return 0.0;
+
+  int transpositions = 0;
+  size_t k = 0;
+  for (size_t i = 0; i < len1; ++i) {
+    if (s1_matches[i]) {
+      while (k < len2 && !s2_matches[k])
+        k++;
+      if (k < len2) {
+        if (s1[i] != s2[k])
+          transpositions++;
+        k++;
+      }
+    }
+  }
+  transpositions /= 2;
+
+  double m = static_cast<double>(matches);
+  volatile double jaro = (m / len1 + m / len2 + (m - transpositions) / m) / 3.0;
+  return jaro;
+}
+
+void Jaro::run(int iteration_id) {
+  (void)iteration_id;
+  for (const auto &pair : pairs)
+    result_val += static_cast<uint32_t>(jaro(pair.first, pair.second) * 1000);
+}
+
+uint32_t Jaro::checksum() { return result_val; }
+
+std::string Jaro::name() const { return "LA::Distance::Jaro"; }
+
+NGram::NGram()
+    : count(config_val("count")), size(config_val("size")), result_val(0) {}
+
+void NGram::prepare() { pairs = generate_pair_strings(count, size); }
+
+double NGram::ngram(const std::string &_s1, const std::string &_s2) {
+  const auto &s1 = _s1;
+  const auto &s2 = _s2;
+
+  std::unordered_map<uint32_t, int> grams1;
+  grams1.reserve(s1.size());
+
+  for (size_t i = 0; i <= s1.size() - 4; ++i) {
+    uint32_t gram = (static_cast<uint8_t>(s1[i]) << 24) |
+                    (static_cast<uint8_t>(s1[i + 1]) << 16) |
+                    (static_cast<uint8_t>(s1[i + 2]) << 8) |
+                    static_cast<uint8_t>(s1[i + 3]);
+    auto [it, inserted] = grams1.try_emplace(gram, 0);
+    it->second++;
+  }
+
+  std::unordered_map<uint32_t, int> grams2;
+  grams2.reserve(s2.size());
+  int intersection = 0;
+
+  for (size_t i = 0; i <= s2.size() - 4; ++i) {
+    uint32_t gram = (static_cast<uint8_t>(s2[i]) << 24) |
+                    (static_cast<uint8_t>(s2[i + 1]) << 16) |
+                    (static_cast<uint8_t>(s2[i + 2]) << 8) |
+                    static_cast<uint8_t>(s2[i + 3]);
+    auto [it2, inserted2] = grams2.try_emplace(gram, 0);
+    it2->second++;
+
+    auto it1 = grams1.find(gram);
+    if (it1 != grams1.end() && it2->second <= it1->second)
+      intersection++;
+  }
+
+  size_t total = grams1.size() + grams2.size();
+  return total > 0 ? static_cast<double>(intersection) / total : 0.0;
+}
+
+void NGram::run(int iteration_id) {
+  (void)iteration_id;
+  for (const auto &pair : pairs)
+    result_val += static_cast<uint32_t>(ngram(pair.first, pair.second) * 1000);
+}
+
+uint32_t NGram::checksum() { return result_val; }
+
+std::string NGram::name() const { return "LA::Distance::NGram"; }
+
+Fannkuchredux::Fannkuchredux() : n(config_val("n")), result_val(0) {}
+
+std::string Fannkuchredux::name() const { return "LA::CLBG::Fannkuchredux"; }
+
+std::pair<int, int> Fannkuchredux::fannkuchredux(int n) {
+  int perm1[32];
+  int perm[32];
+  int count[32];
+
+  if (n > 32)
+    n = 32;
+
+  std::iota(perm1, perm1 + n, 0);
+
+  int maxFlipsCount = 0, permCount = 0, checksum = 0;
+  int r = n;
+
+  while (true) {
+    while (r > 1) {
+      count[r - 1] = r;
+      r--;
+    }
+
+    std::copy(perm1, perm1 + n, perm);
+
+    int flipsCount = 0;
+    int k = perm[0];
+
+    while (k != 0) {
+      std::reverse(perm, perm + k + 1);
+      flipsCount++;
+      k = perm[0];
+    }
+
+    maxFlipsCount = std::max(maxFlipsCount, flipsCount);
+    checksum += (permCount % 2 == 0) ? flipsCount : -flipsCount;
+
+    while (true) {
+      if (r == n)
+        return {checksum, maxFlipsCount};
+
+      std::rotate(perm1, perm1 + 1, perm1 + r + 1);
+
+      count[r]--;
+      if (count[r] > 0)
+        break;
+      r++;
+    }
+    permCount++;
+  }
+}
+
+void Fannkuchredux::run(int iteration_id) {
+  (void)iteration_id;
+  auto [a, b] = fannkuchredux(static_cast<int>(n));
+  result_val += a * 100 + b;
+}
+
+uint32_t Fannkuchredux::checksum() { return result_val; }
+
+GameOfLife::Cell::Cell(bool alive) : alive(alive), next_state(false) {}
+
+void GameOfLife::Cell::add_neighbor(Cell *cell) { neighbors.push_back(cell); }
+
+void GameOfLife::Cell::compute_next_state() {
+  int alive_neighbors = 0;
+  for (Cell *neighbor : neighbors)
+    if (neighbor->alive)
+      alive_neighbors++;
+
+  if (alive)
+    next_state = (alive_neighbors == 2 || alive_neighbors == 3);
+  else
+    next_state = (alive_neighbors == 3);
+}
+
+void GameOfLife::Cell::update() { alive = next_state; }
+
+void GameOfLife::Cell::set_alive(bool state) { alive = state; }
+
+bool GameOfLife::Cell::is_alive() const { return alive; }
+
+GameOfLife::Grid::Grid(int w, int h) : width(w), height(h) {
+  cells.resize(height);
+  for (int y = 0; y < height; ++y) {
+    cells[y].reserve(width);
+    for (int x = 0; x < width; ++x) {
+      cells[y].emplace_back(false);
+    }
+  }
+  link_neighbors();
+}
+
+void GameOfLife::Grid::link_neighbors() {
+  for (int y = 0; y < height; ++y) {
+    for (int x = 0; x < width; ++x) {
+      Cell &cell = cells[y][x];
+      for (int dy = -1; dy <= 1; ++dy) {
+        for (int dx = -1; dx <= 1; ++dx) {
+          if (dx == 0 && dy == 0)
+            continue;
+          int ny = (y + dy + height) % height;
+          int nx = (x + dx + width) % width;
+          cell.add_neighbor(&cells[ny][nx]);
+        }
+      }
+    }
+  }
+}
+
+void GameOfLife::Grid::next_generation() {
+  for (auto &row : cells)
+    for (auto &cell : row)
+      cell.compute_next_state();
+  for (auto &row : cells)
+    for (auto &cell : row)
+      cell.update();
+}
+
+std::vector<std::vector<GameOfLife::Cell>> &GameOfLife::Grid::get_cells() {
+  return cells;
+}
+
+int GameOfLife::Grid::count_alive() const {
+  int count = 0;
+  for (const auto &row : cells)
+    for (const auto &cell : row)
+      if (cell.is_alive())
+        count++;
+  return count;
+}
+
+uint32_t GameOfLife::Grid::compute_hash() const {
+  constexpr uint32_t FNV_OFFSET_BASIS = 2166136261UL;
+  constexpr uint32_t FNV_PRIME = 16777619UL;
+  uint32_t hash = FNV_OFFSET_BASIS;
+  for (const auto &row : cells)
+    for (const auto &cell : row) {
+      uint32_t alive = cell.is_alive() ? 1U : 0U;
+      hash = (hash ^ alive) * FNV_PRIME;
+    }
+  return hash;
+}
+
+GameOfLife::GameOfLife()
+    : width(static_cast<int32_t>(config_val("w"))),
+      height(static_cast<int32_t>(config_val("h"))), grid(width, height) {}
+
+std::string GameOfLife::name() const { return "LA::Etc::GameOfLife"; }
+
+void GameOfLife::prepare() {
+  for (auto &row : grid.get_cells())
+    for (auto &cell : row)
+      if (Helper::next_float(1.0) < 0.1)
+        cell.set_alive(true);
+}
+
+void GameOfLife::run(int iteration_id) {
+  (void)iteration_id;
+  grid.next_generation();
+}
+
+uint32_t GameOfLife::checksum() {
+  uint32_t alive = static_cast<uint32_t>(grid.count_alive());
+  return grid.compute_hash() + alive;
+}
+
+GraphPathBenchmark::Graph::Graph(int vertices, int jumps, int jump_len)
+    : vertices(vertices), jumps(jumps), jump_len(jump_len), adj(vertices) {}
+
+void GraphPathBenchmark::Graph::add_edge(int u, int v) {
+  adj[u].push_back(v);
+  adj[v].push_back(u);
+}
+
+void GraphPathBenchmark::Graph::generate_random() {
+  for (int i = 1; i < vertices; i++) {
+    add_edge(i, i - 1);
+  }
+
+  for (int v = 0; v < vertices; v++) {
+    int num_jumps = Helper::next_int(jumps);
+    for (int j = 0; j < num_jumps; j++) {
+      int offset = Helper::next_int(jump_len) - jump_len / 2;
+      int u = v + offset;
+
+      if (u >= 0 && u < vertices && u != v) {
+        add_edge(v, u);
+      }
+    }
+  }
+}
+
+GraphPathBenchmark::GraphPathBenchmark() : result_val(0) {}
+
+void GraphPathBenchmark::prepare() {
+  int vertices = static_cast<int>(config_val("vertices"));
+  int jumps = static_cast<int>(config_val("jumps"));
+  int jump_len = static_cast<int>(config_val("jump_len"));
+  graph = std::make_unique<Graph>(vertices, jumps, jump_len);
+  graph->generate_random();
+}
+
+void GraphPathBenchmark::run(int iteration_id) {
+  (void)iteration_id;
+  result_val += test();
+}
+
+uint32_t GraphPathBenchmark::checksum() { return result_val; }
+
+std::string GraphPathBFS::name() const { return "LA::Graph::BFS"; }
+
+int GraphPathBFS::bfs_shortest_path(int start, int target) {
+  if (start == target)
+    return 0;
+
+  std::vector<uint8_t> visited(graph->vertices, 0);
+  std::queue<std::pair<int, int>> queue;
+
+  visited[start] = 1;
+  queue.push({start, 0});
+
+  while (!queue.empty()) {
+    auto [v, dist] = queue.front();
+    queue.pop();
+
+    for (int neighbor : graph->adj[v]) {
+      if (neighbor == target)
+        return dist + 1;
+      if (visited[neighbor] == 0) {
+        visited[neighbor] = 1;
+        queue.push({neighbor, dist + 1});
+      }
+    }
+  }
+  return -1;
+}
+
+int64_t GraphPathBFS::test() {
+  return bfs_shortest_path(0, graph->vertices - 1);
+}
+
+std::string GraphPathDFS::name() const { return "LA::Graph::DFS"; }
+
+int GraphPathDFS::dfs_shortest_path(int start, int target) {
+  if (start == target)
+    return 0;
+
+  std::vector<uint8_t> visited(graph->vertices, 0);
+  std::stack<std::pair<int, int>> stack;
+  int best_path = INT_MAX;
+
+  stack.push({start, 0});
+
+  while (!stack.empty()) {
+    auto [v, dist] = stack.top();
+    stack.pop();
+
+    if (visited[v] == 1 || dist >= best_path)
+      continue;
+    visited[v] = 1;
+
+    for (int neighbor : graph->adj[v]) {
+      if (neighbor == target) {
+        if (dist + 1 < best_path)
+          best_path = dist + 1;
+      } else if (visited[neighbor] == 0) {
+        stack.push({neighbor, dist + 1});
+      }
+    }
+  }
+  return (best_path == INT_MAX) ? -1 : best_path;
+}
+
+int64_t GraphPathDFS::test() {
+  return dfs_shortest_path(0, graph->vertices - 1);
+}
+
+std::string GraphPathAStar::name() const { return "LA::Graph::AStar"; }
+
+int GraphPathAStar::astar_shortest_path(int start, int target) {
+  if (start == target)
+    return 0;
+
+  int n = graph->vertices;
+
+  std::vector<int> g_score(n, INT_MAX);
+  std::vector<int> best_f(n, INT_MAX);
+
+  g_score[start] = 0;
+  int f_start = heuristic(start, target);
+  best_f[start] = f_start;
+
+  using QueueType =
+      std::priority_queue<Node, std::vector<Node>, std::greater<Node>>;
+  QueueType open_set;
+  open_set.push({start, f_start});
+
+  while (!open_set.empty()) {
+    Node current = open_set.top();
+    open_set.pop();
+
+    int current_vertex = current.vertex;
+
+    if (current_vertex == target)
+      return g_score[current_vertex];
+
+    for (int neighbor : graph->adj[current_vertex]) {
+      int tentative_g = g_score[current_vertex] + 1;
+
+      if (tentative_g < g_score[neighbor]) {
+        g_score[neighbor] = tentative_g;
+        int f_new = tentative_g + heuristic(neighbor, target);
+
+        if (f_new < best_f[neighbor]) {
+          best_f[neighbor] = f_new;
+          open_set.push({neighbor, f_new});
+        }
+      }
+    }
+  }
+
+  return -1;
+}
+
+int64_t GraphPathAStar::test() {
+  return astar_shortest_path(0, graph->vertices - 1);
+}
+
+static cJSON *config_root = nullptr;
+
+int64_t Helper::last = 42;
+
+void load_config(const std::string &json_str) {
+  if (config_root) {
+    cJSON_Delete(config_root);
+    config_root = nullptr;
+  }
+
+  config_root = cJSON_Parse(json_str.c_str());
+  if (!config_root) {
+    std::cerr << "Error parsing JSON config: "
+              << (cJSON_GetErrorPtr() ? cJSON_GetErrorPtr() : "unknown")
+              << std::endl;
+  }
+}
+
+bool config_has(const std::string &key) {
+  if (!config_root)
+    return false;
+
+  if (cJSON_IsObject(config_root)) {
+    return cJSON_GetObjectItemCaseSensitive(config_root, key.c_str()) !=
+           nullptr;
+  }
+
+  if (cJSON_IsArray(config_root)) {
+    cJSON *item = nullptr;
+    cJSON_ArrayForEach(item, config_root) {
+      cJSON *name = cJSON_GetObjectItemCaseSensitive(item, "name");
+      if (cJSON_IsString(name) &&
+          std::strcmp(name->valuestring, key.c_str()) == 0) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+std::vector<std::string> config_keys() {
+  std::vector<std::string> keys;
+  if (!config_root)
+    return keys;
+
+  if (cJSON_IsObject(config_root)) {
+    cJSON *item = nullptr;
+    cJSON_ArrayForEach(item, config_root) {
+      if (item->string)
+        keys.emplace_back(item->string);
+    }
+  } else if (cJSON_IsArray(config_root)) {
+    cJSON *item = nullptr;
+    cJSON_ArrayForEach(item, config_root) {
+      cJSON *name = cJSON_GetObjectItemCaseSensitive(item, "name");
+      if (cJSON_IsString(name))
+        keys.emplace_back(name->valuestring);
+    }
+  }
+  return keys;
+}
+
+int64_t Helper::config_i64(const std::string &class_name,
+                           const std::string &field_name) {
+  return ::config_i64(class_name, field_name);
+}
+
+std::string Helper::config_s(const std::string &class_name,
+                             const std::string &field_name) {
+  return ::config_s(class_name, field_name);
+}
+
+static cJSON *find_in_config(const std::string &key) {
+  if (!config_root)
+    return nullptr;
+
+  if (cJSON_IsObject(config_root)) {
+    return cJSON_GetObjectItemCaseSensitive(config_root, key.c_str());
+  }
+
+  if (cJSON_IsArray(config_root)) {
+    cJSON *item = nullptr;
+    cJSON_ArrayForEach(item, config_root) {
+      cJSON *name = cJSON_GetObjectItemCaseSensitive(item, "name");
+      if (cJSON_IsString(name) &&
+          std::strcmp(name->valuestring, key.c_str()) == 0) {
+        return item;
+      }
+    }
+  }
+  return nullptr;
+}
+
+int64_t config_i64(const std::string &key, const std::string &field) {
+  cJSON *class_obj = find_in_config(key);
+  if (!class_obj || !cJSON_IsObject(class_obj))
+    return 0;
+
+  cJSON *field_elem =
+      cJSON_GetObjectItemCaseSensitive(class_obj, field.c_str());
+  if (!field_elem)
+    return 0;
+
+  if (cJSON_IsNumber(field_elem)) {
+    return static_cast<int64_t>(field_elem->valuedouble);
+  }
+
+  if (cJSON_IsString(field_elem)) {
+    try {
+      return std::stoll(field_elem->valuestring);
+    } catch (...) {
+      return 0;
+    }
+  }
+
+  return 0;
+}
+
+std::string config_s(const std::string &key, const std::string &field) {
+  cJSON *class_obj = find_in_config(key);
+  if (!class_obj || !cJSON_IsObject(class_obj)) {
+    std::cerr << "Config not found for " << key << std::endl;
+    return "";
+  }
+
+  cJSON *field_elem =
+      cJSON_GetObjectItemCaseSensitive(class_obj, field.c_str());
+  if (!field_elem) {
+    std::cerr << "Field not found: " << field << std::endl;
+    return "";
+  }
+
+  if (cJSON_IsString(field_elem)) {
+    return std::string(field_elem->valuestring);
+  }
+  return "";
+}
+
+void Helper::reset() { last = 42; }
+
+int32_t Helper::next_int(int32_t max) {
+  last = (last * IA + IC) % IM;
+  return static_cast<int32_t>((last * max) / IM);
+}
+
+int32_t Helper::next_int(int32_t from, int32_t to) {
+  return next_int(to - from + 1) + from;
+}
+
+double Helper::next_float(double max) {
+  last = (last * IA + IC) % IM;
+  return max * static_cast<double>(last) / IM;
+}
+
+uint32_t Helper::checksum(const std::string &v) {
+  uint32_t hash = 5381;
+  for (char c : v) {
+    hash = ((hash << 5) + hash) + static_cast<uint8_t>(c);
+  }
+  return hash;
+}
+
+uint32_t Helper::checksum(const std::vector<uint8_t> &v) {
+  uint32_t hash = 5381;
+  for (uint8_t byte : v) {
+    hash = ((hash << 5) + hash) + byte;
+  }
+  return hash;
+}
+
+uint32_t Helper::checksum_f64(double v) {
+  std::ostringstream oss;
+  oss << std::fixed << std::setprecision(7) << v;
+  return Helper::checksum(oss.str());
+}
+
+uint32_t Helper::checksum_relaxed_f64(double v) {
+  if (std::isnan(v)) {
+    return 0x7FC00000;
+  }
+  if (std::isinf(v)) {
+    return v > 0 ? 0x7F800000 : 0xFF800000;
+  }
+
+  constexpr double kMaxSafe = 9007199254740992.0;
+  if (v > kMaxSafe) {
+    return static_cast<uint32_t>(std::numeric_limits<int64_t>::max());
+  }
+  if (v < -kMaxSafe) {
+    return static_cast<uint32_t>(std::numeric_limits<int64_t>::min());
+  }
+
+  if (v > 1000.0 || v < -1000.0) {
+    return static_cast<uint32_t>(static_cast<int64_t>(std::llround(v)));
+  }
+
+  constexpr uint32_t kSmallRangeSalt = 0x9E3779B9u;
+  auto scaled =
+      static_cast<uint32_t>(static_cast<int64_t>(std::llround(v * 1000.0)));
+  return scaled ^ kSmallRangeSalt;
+}
+
+double custom_round(double value, int32_t precision) {
+  if (std::isnan(value) || std::isinf(value)) {
+    return value;
+  }
+
+  double factor = std::pow(10.0, precision);
+  double scaled = value * factor;
+
+  double fraction = scaled - std::floor(scaled);
+
+  if (std::abs(fraction) < 0.5) {
+    return std::floor(scaled) / factor;
+  } else if (std::abs(fraction) > 0.5) {
+    return std::ceil(scaled) / factor;
+  } else {
+    return (std::round(scaled / 2.0) * 2.0) / factor;
+  }
+}
+
+std::string to_lower(const std::string &str) {
+  std::string result = str;
+  std::transform(result.begin(), result.end(), result.begin(),
+                 [](unsigned char c) { return std::tolower(c); });
+  return result;
+}
+
 JsonGenerate::JsonGenerate() : result(0), n(config_val("coords")) {
   data.reserve(static_cast<size_t>(n));
 }
@@ -10367,535 +10904,6 @@ uint32_t Spectralnorm::checksum() {
   return Helper::checksum_f64(sqrt(vBv / vv));
 }
 
-// https://github.com/kokke/tiny-regex-c/blob/master/re.c
-// ------------------------------------------------------------------------------------------
-// This is free and unencumbered software released into the public domain.
-
-// Anyone is free to copy, modify, publish, use, compile, sell, or
-// distribute this software, either in source code form or as a compiled
-// binary, for any purpose, commercial or non-commercial, and by any
-// means.
-
-// In jurisdictions that recognize copyright laws, the author or authors
-// of this software dedicate any and all copyright interest in the
-// software to the public domain. We make this dedication for the benefit
-// of the public at large and to the detriment of our heirs and
-// successors. We intend this dedication to be an overt act of
-// relinquishment in perpetuity of all present and future rights to this
-// software under copyright law.
-
-// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
-// EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
-// MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
-// IN NO EVENT SHALL THE AUTHORS BE LIABLE FOR ANY CLAIM, DAMAGES OR
-// OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE,
-// ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
-// OTHER DEALINGS IN THE SOFTWARE.
-
-// For more information, please refer to <http://unlicense.org>
-
-/*
- *
- * Mini regex-module inspired by Rob Pike's regex code described in:
- *
- * http://www.cs.princeton.edu/courses/archive/spr09/cos333/beautiful.html
- *
- *
- *
- * Supports:
- * ---------
- *   '.'        Dot, matches any character
- *   '^'        Start anchor, matches beginning of string
- *   '$'        End anchor, matches end of string
- *   '*'        Asterisk, match zero or more (greedy)
- *   '+'        Plus, match one or more (greedy)
- *   '?'        Question, match zero or one (non-greedy)
- *   '[abc]'    Character class, match if one of {'a', 'b', 'c'}
- *   '[^abc]'   Inverted class, match if NOT one of {'a', 'b', 'c'} -- NOTE:
- * feature is currently broken!
- *   '[a-zA-Z]' Character ranges, the character set of the ranges { a-z | A-Z }
- *   '\s'       Whitespace, \t \f \r \n \v and spaces
- *   '\S'       Non-whitespace
- *   '\w'       Alphanumeric, [a-zA-Z0-9_]
- *   '\W'       Non-alphanumeric
- *   '\d'       Digits, [0-9]
- *   '\D'       Non-digits
- *
- *
- */
-
-/* Definitions: */
-
-#define MAX_REGEXP_OBJECTS 30 /* Max number of regex symbols in expression. */
-#define MAX_CHAR_CLASS_LEN 40 /* Max length of character-class buffer in.   */
-
-enum {
-  UNUSED,
-  DOT,
-  BEGIN,
-  END,
-  QUESTIONMARK,
-  STAR,
-  PLUS,
-  CHAR,
-  CHAR_CLASS,
-  INV_CHAR_CLASS,
-  DIGIT,
-  NOT_DIGIT,
-  ALPHA,
-  NOT_ALPHA,
-  WHITESPACE,
-  NOT_WHITESPACE,
-  /* BRANCH */
-};
-
-typedef struct regex_t {
-  unsigned char type; /* CHAR, STAR, etc.                      */
-  union {
-    unsigned char ch;   /*      the character itself             */
-    unsigned char *ccl; /*  OR  a pointer to characters in class */
-  } u;
-} regex_t;
-
-/* Private function declarations: */
-static int matchpattern(regex_t *pattern, const char *text, int *matchlength);
-static int matchcharclass(char c, const char *str);
-static int matchstar(regex_t p, regex_t *pattern, const char *text,
-                     int *matchlength);
-static int matchplus(regex_t p, regex_t *pattern, const char *text,
-                     int *matchlength);
-static int matchone(regex_t p, char c);
-static int matchdigit(char c);
-static int matchalpha(char c);
-static int matchwhitespace(char c);
-static int matchmetachar(char c, const char *str);
-static int matchrange(char c, const char *str);
-static int matchdot(char c);
-static int ismetachar(char c);
-
-/* Public functions: */
-int re_match(const char *pattern, const char *text, int *matchlength) {
-  return re_matchp(re_compile(pattern), text, matchlength);
-}
-
-int re_matchp(re_t pattern, const char *text, int *matchlength) {
-  *matchlength = 0;
-  if (pattern != 0) {
-    if (pattern[0].type == BEGIN) {
-      return ((matchpattern(&pattern[1], text, matchlength)) ? 0 : -1);
-    } else {
-      int idx = -1;
-
-      do {
-        idx += 1;
-
-        if (matchpattern(pattern, text, matchlength)) {
-          if (text[0] == '\0')
-            return -1;
-
-          return idx;
-        }
-      } while (*text++ != '\0');
-    }
-  }
-  return -1;
-}
-
-re_t re_compile(const char *pattern) {
-  /* The sizes of the two static arrays below substantiates the static RAM usage
-     of this module. MAX_REGEXP_OBJECTS is the max number of symbols in the
-     expression. MAX_CHAR_CLASS_LEN determines the size of buffer for chars in
-     all char-classes in the expression. */
-  static regex_t re_compiled[MAX_REGEXP_OBJECTS];
-  static unsigned char ccl_buf[MAX_CHAR_CLASS_LEN];
-  int ccl_bufidx = 1;
-
-  char c;    /* current char in pattern   */
-  int i = 0; /* index into pattern        */
-  int j = 0; /* index into re_compiled    */
-
-  while (pattern[i] != '\0' && (j + 1 < MAX_REGEXP_OBJECTS)) {
-    c = pattern[i];
-
-    switch (c) {
-    /* Meta-characters: */
-    case '^': {
-      re_compiled[j].type = BEGIN;
-    } break;
-    case '$': {
-      re_compiled[j].type = END;
-    } break;
-    case '.': {
-      re_compiled[j].type = DOT;
-    } break;
-    case '*': {
-      re_compiled[j].type = STAR;
-    } break;
-    case '+': {
-      re_compiled[j].type = PLUS;
-    } break;
-    case '?': {
-      re_compiled[j].type = QUESTIONMARK;
-    } break;
-      /*    case '|': {    re_compiled[j].type = BRANCH;          } break; <--
-       * not working properly */
-
-    /* Escaped character-classes (\s \w ...): */
-    case '\\': {
-      if (pattern[i + 1] != '\0') {
-        /* Skip the escape-char '\\' */
-        i += 1;
-        /* ... and check the next */
-        switch (pattern[i]) {
-        /* Meta-character: */
-        case 'd': {
-          re_compiled[j].type = DIGIT;
-        } break;
-        case 'D': {
-          re_compiled[j].type = NOT_DIGIT;
-        } break;
-        case 'w': {
-          re_compiled[j].type = ALPHA;
-        } break;
-        case 'W': {
-          re_compiled[j].type = NOT_ALPHA;
-        } break;
-        case 's': {
-          re_compiled[j].type = WHITESPACE;
-        } break;
-        case 'S': {
-          re_compiled[j].type = NOT_WHITESPACE;
-        } break;
-
-        /* Escaped character, e.g. '.' or '$' */
-        default: {
-          re_compiled[j].type = CHAR;
-          re_compiled[j].u.ch = pattern[i];
-        } break;
-        }
-      }
-      /* '\\' as last char in pattern -> invalid regular expression. */
-      /*
-              else
-              {
-                re_compiled[j].type = CHAR;
-                re_compiled[j].ch = pattern[i];
-              }
-      */
-    } break;
-
-    /* Character class: */
-    case '[': {
-      /* Remember where the char-buffer starts. */
-      int buf_begin = ccl_bufidx;
-
-      /* Look-ahead to determine if negated */
-      if (pattern[i + 1] == '^') {
-        re_compiled[j].type = INV_CHAR_CLASS;
-        i += 1; /* Increment i to avoid including '^' in the char-buffer */
-        if (pattern[i + 1] ==
-            0) /* incomplete pattern, missing non-zero char after '^' */
-        {
-          return 0;
-        }
-      } else {
-        re_compiled[j].type = CHAR_CLASS;
-      }
-
-      /* Copy characters inside [..] to buffer */
-      while ((pattern[++i] != ']') && (pattern[i] != '\0')) /* Missing ] */
-      {
-        if (pattern[i] == '\\') {
-          if (ccl_bufidx >= MAX_CHAR_CLASS_LEN - 1) {
-            // fputs("exceeded internal buffer!\n", stderr);
-            return 0;
-          }
-          if (pattern[i + 1] ==
-              0) /* incomplete pattern, missing non-zero char after '\\' */
-          {
-            return 0;
-          }
-          ccl_buf[ccl_bufidx++] = pattern[i++];
-        } else if (ccl_bufidx >= MAX_CHAR_CLASS_LEN) {
-          // fputs("exceeded internal buffer!\n", stderr);
-          return 0;
-        }
-        ccl_buf[ccl_bufidx++] = pattern[i];
-      }
-      if (ccl_bufidx >= MAX_CHAR_CLASS_LEN) {
-        /* Catches cases such as [00000000000000000000000000000000000000][ */
-        // fputs("exceeded internal buffer!\n", stderr);
-        return 0;
-      }
-      /* Null-terminate string end */
-      ccl_buf[ccl_bufidx++] = 0;
-      re_compiled[j].u.ccl = &ccl_buf[buf_begin];
-    } break;
-
-    /* Other characters: */
-    default: {
-      re_compiled[j].type = CHAR;
-      re_compiled[j].u.ch = c;
-    } break;
-    }
-    /* no buffer-out-of-bounds access on invalid patterns - see
-     * https://github.com/kokke/tiny-regex-c/commit/1a279e04014b70b0695fba559a7c05d55e6ee90b
-     */
-    if (pattern[i] == 0) {
-      return 0;
-    }
-
-    i += 1;
-    j += 1;
-  }
-  /* 'UNUSED' is a sentinel used to indicate end-of-pattern */
-  re_compiled[j].type = UNUSED;
-
-  return (re_t)re_compiled;
-}
-
-void re_print(regex_t *pattern) {
-  const char *types[] = {
-      "UNUSED",         "DOT",       "BEGIN", "END",        "QUESTIONMARK",
-      "STAR",           "PLUS",      "CHAR",  "CHAR_CLASS", "INV_CHAR_CLASS",
-      "DIGIT",          "NOT_DIGIT", "ALPHA", "NOT_ALPHA",  "WHITESPACE",
-      "NOT_WHITESPACE", "BRANCH"};
-
-  int i;
-  int j;
-  char c;
-  for (i = 0; i < MAX_REGEXP_OBJECTS; ++i) {
-    if (pattern[i].type == UNUSED) {
-      break;
-    }
-
-    printf("type: %s", types[pattern[i].type]);
-    if (pattern[i].type == CHAR_CLASS || pattern[i].type == INV_CHAR_CLASS) {
-      printf(" [");
-      for (j = 0; j < MAX_CHAR_CLASS_LEN; ++j) {
-        c = pattern[i].u.ccl[j];
-        if ((c == '\0') || (c == ']')) {
-          break;
-        }
-        printf("%c", c);
-      }
-      printf("]");
-    } else if (pattern[i].type == CHAR) {
-      printf(" '%c'", pattern[i].u.ch);
-    }
-    printf("\n");
-  }
-}
-
-/* Private functions: */
-static int matchdigit(char c) { return isdigit(c); }
-static int matchalpha(char c) { return isalpha(c); }
-static int matchwhitespace(char c) { return isspace(c); }
-static int matchalphanum(char c) {
-  return ((c == '_') || matchalpha(c) || matchdigit(c));
-}
-static int matchrange(char c, const char *str) {
-  return ((c != '-') && (str[0] != '\0') && (str[0] != '-') &&
-          (str[1] == '-') && (str[2] != '\0') &&
-          ((c >= str[0]) && (c <= str[2])));
-}
-static int matchdot(char c) {
-#if defined(RE_DOT_MATCHES_NEWLINE) && (RE_DOT_MATCHES_NEWLINE == 1)
-  (void)c;
-  return 1;
-#else
-  return c != '\n' && c != '\r';
-#endif
-}
-static int ismetachar(char c) {
-  return ((c == 's') || (c == 'S') || (c == 'w') || (c == 'W') || (c == 'd') ||
-          (c == 'D'));
-}
-
-static int matchmetachar(char c, const char *str) {
-  switch (str[0]) {
-  case 'd':
-    return matchdigit(c);
-  case 'D':
-    return !matchdigit(c);
-  case 'w':
-    return matchalphanum(c);
-  case 'W':
-    return !matchalphanum(c);
-  case 's':
-    return matchwhitespace(c);
-  case 'S':
-    return !matchwhitespace(c);
-  default:
-    return (c == str[0]);
-  }
-}
-
-static int matchcharclass(char c, const char *str) {
-  do {
-    if (matchrange(c, str)) {
-      return 1;
-    } else if (str[0] == '\\') {
-      /* Escape-char: increment str-ptr and match on next char */
-      str += 1;
-      if (matchmetachar(c, str)) {
-        return 1;
-      } else if ((c == str[0]) && !ismetachar(c)) {
-        return 1;
-      }
-    } else if (c == str[0]) {
-      if (c == '-') {
-        return ((str[-1] == '\0') || (str[1] == '\0'));
-      } else {
-        return 1;
-      }
-    }
-  } while (*str++ != '\0');
-
-  return 0;
-}
-
-static int matchone(regex_t p, char c) {
-  switch (p.type) {
-  case DOT:
-    return matchdot(c);
-  case CHAR_CLASS:
-    return matchcharclass(c, (const char *)p.u.ccl);
-  case INV_CHAR_CLASS:
-    return !matchcharclass(c, (const char *)p.u.ccl);
-  case DIGIT:
-    return matchdigit(c);
-  case NOT_DIGIT:
-    return !matchdigit(c);
-  case ALPHA:
-    return matchalphanum(c);
-  case NOT_ALPHA:
-    return !matchalphanum(c);
-  case WHITESPACE:
-    return matchwhitespace(c);
-  case NOT_WHITESPACE:
-    return !matchwhitespace(c);
-  default:
-    return (p.u.ch == c);
-  }
-}
-
-static int matchstar(regex_t p, regex_t *pattern, const char *text,
-                     int *matchlength) {
-  int prelen = *matchlength;
-  const char *prepoint = text;
-  while ((text[0] != '\0') && matchone(p, *text)) {
-    text++;
-    (*matchlength)++;
-  }
-  while (text >= prepoint) {
-    if (matchpattern(pattern, text--, matchlength))
-      return 1;
-    (*matchlength)--;
-  }
-
-  *matchlength = prelen;
-  return 0;
-}
-
-static int matchplus(regex_t p, regex_t *pattern, const char *text,
-                     int *matchlength) {
-  const char *prepoint = text;
-  while ((text[0] != '\0') && matchone(p, *text)) {
-    text++;
-    (*matchlength)++;
-  }
-  while (text > prepoint) {
-    if (matchpattern(pattern, text--, matchlength))
-      return 1;
-    (*matchlength)--;
-  }
-
-  return 0;
-}
-
-static int matchquestion(regex_t p, regex_t *pattern, const char *text,
-                         int *matchlength) {
-  if (p.type == UNUSED)
-    return 1;
-  if (matchpattern(pattern, text, matchlength))
-    return 1;
-  if (*text && matchone(p, *text++)) {
-    if (matchpattern(pattern, text, matchlength)) {
-      (*matchlength)++;
-      return 1;
-    }
-  }
-  return 0;
-}
-
-#if 0
-
-/* Recursive matching */
-static int matchpattern(regex_t* pattern, const char* text, int *matchlength)
-{
-  int pre = *matchlength;
-  if ((pattern[0].type == UNUSED) || (pattern[1].type == QUESTIONMARK))
-  {
-    return matchquestion(pattern[1], &pattern[2], text, matchlength);
-  }
-  else if (pattern[1].type == STAR)
-  {
-    return matchstar(pattern[0], &pattern[2], text, matchlength);
-  }
-  else if (pattern[1].type == PLUS)
-  {
-    return matchplus(pattern[0], &pattern[2], text, matchlength);
-  }
-  else if ((pattern[0].type == END) && pattern[1].type == UNUSED)
-  {
-    return text[0] == '\0';
-  }
-  else if ((text[0] != '\0') && matchone(pattern[0], text[0]))
-  {
-    (*matchlength)++;
-    return matchpattern(&pattern[1], text+1);
-  }
-  else
-  {
-    *matchlength = pre;
-    return 0;
-  }
-}
-
-#else
-
-/* Iterative matching */
-static int matchpattern(regex_t *pattern, const char *text, int *matchlength) {
-  int pre = *matchlength;
-  do {
-    if ((pattern[0].type == UNUSED) || (pattern[1].type == QUESTIONMARK)) {
-      return matchquestion(pattern[0], &pattern[2], text, matchlength);
-    } else if (pattern[1].type == STAR) {
-      return matchstar(pattern[0], &pattern[2], text, matchlength);
-    } else if (pattern[1].type == PLUS) {
-      return matchplus(pattern[0], &pattern[2], text, matchlength);
-    } else if ((pattern[0].type == END) && pattern[1].type == UNUSED) {
-      return (text[0] == '\0');
-    }
-    /*  Branching is not working properly
-        else if (pattern[1].type == BRANCH)
-        {
-          return (matchpattern(pattern, text) || matchpattern(&pattern[2],
-       text));
-        }
-    */
-    (*matchlength)++;
-  } while ((text[0] != '\0') && matchone(*pattern++, *text++));
-
-  *matchlength = pre;
-  return 0;
-}
-
-#endif
-
-// ------------------------------------------------------------------------------------------
-
 static const std::vector<std::string> FIRST_NAMES = {
     "John", "Jane", "Bob", "Alice", "Charlie", "Diana", "Sarah", "Mike"};
 static const std::vector<std::string> LAST_NAMES = {
@@ -11215,8 +11223,6 @@ void Words::run(int iteration_id) {
 }
 
 uint32_t Words::checksum() { return checksum_val; }
-
-//--- GEN TESTS ------------------------------------------------------------
 
 class GameOfLife2d : public Benchmark {
 private:
@@ -13622,110 +13628,6 @@ void IsoRenderer::run(int iteration_id) {
 }
 
 uint32_t IsoRenderer::checksum() { return result; }
-
-class IsoPainterSort : public Benchmark {
-private:
-  uint32_t result;
-  std::vector<uint32_t> objs;
-  std::vector<uint32_t> sorted;
-  uint32_t count;
-  uint32_t w;
-  uint32_t h;
-
-public:
-  IsoPainterSort();
-
-  std::string name() const override;
-  void prepare() override;
-  void run(int iteration_id) override;
-  uint32_t checksum() override;
-};
-
-IsoPainterSort::IsoPainterSort() : result(0), count(0), w(0), h(0) {}
-
-std::string IsoPainterSort::name() const {
-  return "Core::Render::IsoPainterSort";
-}
-
-void IsoPainterSort::prepare() {
-  uint32_t n = static_cast<uint32_t>(config_val("amount"));
-  count = n;
-  if (count > 10000u)
-    count = 10000u;
-  if (count < 8u)
-    count = 8u;
-
-  w = 512u;
-  h = 512u;
-  objs.assign(count, 0);
-
-  for (uint32_t i = 0; i < count; i++) {
-    uint32_t wx = static_cast<uint32_t>(Helper::next_int(32));
-    uint32_t wy = static_cast<uint32_t>(Helper::next_int(32));
-    uint32_t kind = static_cast<uint32_t>(Helper::next_int(2));
-    uint32_t depth = (wx + wy) * 64u + ((wx * 7u + wy * 3u) & 63u);
-    objs[i] = (wx << 26) | (wy << 20) | (kind << 19) | depth;
-  }
-
-  sorted.assign(count, 0);
-}
-
-void IsoPainterSort::run(int iteration_id) {
-  (void)iteration_id;
-
-  for (uint32_t i = 0; i < count; i++)
-    sorted[i] = objs[i];
-
-  for (uint32_t i = 1; i < count; i++) {
-    uint32_t key = sorted[i];
-    uint32_t kd = key & 0x7FFFFu;
-    uint32_t j = i;
-    while (j > 0) {
-      uint32_t prev = sorted[j - 1u];
-      uint32_t pd = prev & 0x7FFFFu;
-      if (pd <= kd)
-        break;
-      sorted[j] = prev;
-      j -= 1u;
-    }
-    sorted[j] = key;
-  }
-
-  uint32_t acc = 0;
-  for (uint32_t i = 0; i < count; i++) {
-    uint32_t v = sorted[i];
-    uint32_t wx = (v >> 26) & 0x3Fu;
-    uint32_t wy = (v >> 20) & 0x3Fu;
-    uint32_t kind = (v >> 19) & 1u;
-    uint32_t depth = v & 0x7FFFFu;
-
-    int32_t sx =
-        (static_cast<int32_t>(wx) - static_cast<int32_t>(wy)) * 16 + 256;
-    int32_t sy = (static_cast<int32_t>(wx) + static_cast<int32_t>(wy)) * 8 + 64;
-
-    int32_t rw = (kind == 0u) ? 16 : 8;
-    int32_t rh = (kind == 0u) ? 8 : 16;
-
-    if (i > 0) {
-      uint32_t pv = sorted[i - 1u];
-      uint32_t pwx = (pv >> 26) & 0x3Fu;
-      uint32_t pwy = (pv >> 20) & 0x3Fu;
-      int32_t psx =
-          (static_cast<int32_t>(pwx) - static_cast<int32_t>(pwy)) * 16 + 256;
-      int32_t psy =
-          (static_cast<int32_t>(pwx) + static_cast<int32_t>(pwy)) * 8 + 64;
-      if (sx < psx + 16 && sx + rw > psx && sy < psy + 16 && sy + rh > psy) {
-        acc += 1u;
-      }
-    }
-
-    acc += (static_cast<uint32_t>(sx) * 31u) ^
-           (static_cast<uint32_t>(sy) * 17u) ^ (depth * 13u);
-  }
-  result += acc;
-}
-
-uint32_t IsoPainterSort::checksum() { return result; }
 
 class IsoRaycast : public Benchmark {
 private:
@@ -23014,8 +22916,6 @@ void GamesAntBridge::tick() {
 
 uint32_t GamesAntBridge::checksum() { return result; }
 
-//--- Gen2 TESTS ------------------------------
-
 class DelaunayTriangulation : public Benchmark {
 private:
   struct Point {
@@ -28037,32 +27937,19 @@ private:
                          uint32_t &steps_out) {
 
     static constexpr int16_t kAction[16][8] = {
-        /* 0*/ {5, 0, 0, 0, 0, 4, 0, 0},
-        /* 1*/ {0, 6, 7, 0, 0, 0, 0, 999},
-        /* 2*/ {0, -3, -3, 8, 9, 0, -3, -3},
-        /* 3*/ {0, -6, -6, -6, -6, 0, -6, -6},
-        /* 4*/ {5, 0, 0, 0, 0, 4, 0, 0},
-        /* 5*/ {0, -8, -8, -8, -8, 0, -8, -8},
-        /* 6*/ {5, 0, 0, 0, 0, 4, 0, 0},
-        /* 7*/ {5, 0, 0, 0, 0, 4, 0, 0},
-        /* 8*/ {5, 0, 0, 0, 0, 4, 0, 0},
-        /* 9*/ {5, 0, 0, 0, 0, 4, 0, 0},
-        /*10*/ {0, 6, 7, 0, 0, 0, 15, 0},
-        /*11*/ {0, -1, -1, 8, 9, 0, -1, -1},
-        /*12*/ {0, -2, -2, 8, 9, 0, -2, -2},
-        /*13*/ {0, -4, -4, -4, -4, 0, -4, -4},
-        /*14*/ {0, -5, -5, -5, -5, 0, -5, -5},
-        /*15*/ {0, -7, -7, -7, -7, 0, -7, -7}};
+        {5, 0, 0, 0, 0, 4, 0, 0},       {0, 6, 7, 0, 0, 0, 0, 999},
+        {0, -3, -3, 8, 9, 0, -3, -3},   {0, -6, -6, -6, -6, 0, -6, -6},
+        {5, 0, 0, 0, 0, 4, 0, 0},       {0, -8, -8, -8, -8, 0, -8, -8},
+        {5, 0, 0, 0, 0, 4, 0, 0},       {5, 0, 0, 0, 0, 4, 0, 0},
+        {5, 0, 0, 0, 0, 4, 0, 0},       {5, 0, 0, 0, 0, 4, 0, 0},
+        {0, 6, 7, 0, 0, 0, 15, 0},      {0, -1, -1, 8, 9, 0, -1, -1},
+        {0, -2, -2, 8, 9, 0, -2, -2},   {0, -4, -4, -4, -4, 0, -4, -4},
+        {0, -5, -5, -5, -5, 0, -5, -5}, {0, -7, -7, -7, -7, 0, -7, -7}};
 
     static constexpr uint8_t kGoto[16][3] = {
-        /* 0*/ {1, 2, 3},  /* 1*/ {0, 0, 0},
-        /* 2*/ {0, 0, 0},  /* 3*/ {0, 0, 0},
-        /* 4*/ {10, 2, 3}, /* 5*/ {0, 0, 0},
-        /* 6*/ {0, 11, 3}, /* 7*/ {0, 12, 3},
-        /* 8*/ {0, 0, 13}, /* 9*/ {0, 0, 14},
-        /*10*/ {0, 0, 0},  /*11*/ {0, 0, 0},
-        /*12*/ {0, 0, 0},  /*13*/ {0, 0, 0},
-        /*14*/ {0, 0, 0},  /*15*/ {0, 0, 0}};
+        {1, 2, 3},  {0, 0, 0},  {0, 0, 0},  {0, 0, 0},  {10, 2, 3}, {0, 0, 0},
+        {0, 11, 3}, {0, 12, 3}, {0, 0, 13}, {0, 0, 14}, {0, 0, 0},  {0, 0, 0},
+        {0, 0, 0},  {0, 0, 0},  {0, 0, 0},  {0, 0, 0}};
 
     static constexpr Rule kRules[9] = {{0, 0}, {0, 3}, {0, 3}, {0, 1}, {1, 3},
                                        {1, 3}, {1, 1}, {2, 3}, {2, 1}};
@@ -32536,8 +32423,6 @@ void LogIndexEngine::run(int iteration_id) {
 
 uint32_t LogIndexEngine::checksum() { return result; }
 
-// --- LA2 TESTS --------------------
-
 class TosPack : public Benchmark {
 private:
   uint32_t result;
@@ -36655,7 +36540,6 @@ template <class... Ts> struct Overloaded : Ts... {
 };
 template <class... Ts> Overloaded(Ts...) -> Overloaded<Ts...>;
 } // namespace
-
 class CalcDispatch : public Benchmark {
 private:
   struct Expr;
@@ -38654,8 +38538,6 @@ void BVHRaytrace::run(int iteration_id) {
 }
 
 uint32_t BVHRaytrace::checksum() { return result; }
-
-// ----- NEW TESTS ---------------------------
 
 class ModularMatrixExp : public Benchmark {
 private:
@@ -52720,7 +52602,11473 @@ public:
   uint32_t checksum() override { return result; }
 };
 
-//--- END TESTS ------------------------------------------------------------
+namespace MetaBenchDetail {
+
+template <class... Ts> struct Overloaded : Ts... {
+  using Ts::operator()...;
+};
+template <class... Ts> Overloaded(Ts...) -> Overloaded<Ts...>;
+
+template <std::size_t Id, typename Enable = void> struct Payload;
+
+template <std::size_t Id> struct Payload<Id, std::enable_if_t<(Id % 4 == 0)>> {
+  static constexpr std::size_t id = Id;
+  uint32_t a, b;
+  constexpr uint32_t eval(uint32_t seed) const noexcept {
+    return (a ^ (seed + Id)) + (b * 3u);
+  }
+};
+
+template <std::size_t Id> struct Payload<Id, std::enable_if_t<(Id % 4 == 1)>> {
+  static constexpr std::size_t id = Id;
+  uint64_t x;
+  uint32_t y;
+  constexpr uint32_t eval(uint32_t seed) const noexcept {
+    return static_cast<uint32_t>((x >> (Id % 16)) ^ y ^ seed);
+  }
+};
+
+template <std::size_t Id> struct Payload<Id, std::enable_if_t<(Id % 4 == 2)>> {
+  static constexpr std::size_t id = Id;
+  std::array<uint32_t, 4> arr;
+  constexpr uint32_t eval(uint32_t seed) const noexcept {
+    return (arr[0] + arr[1]) ^ (arr[2] + arr[3] + seed + Id);
+  }
+};
+
+template <std::size_t Id> struct Payload<Id, std::enable_if_t<(Id % 4 == 3)>> {
+  static constexpr std::size_t id = Id;
+  int32_t v1, v2, v3;
+  constexpr uint32_t eval(uint32_t seed) const noexcept {
+    uint32_t u1 = static_cast<uint32_t>(v1);
+    uint32_t u2 = static_cast<uint32_t>(v2);
+    uint32_t u3 = static_cast<uint32_t>(v3);
+    return (u1 * u2) ^ (u3 + seed);
+  }
+};
+
+template <std::size_t Step, typename T>
+constexpr uint32_t transform_chain(const T &msg, uint32_t acc) noexcept {
+  uint32_t next =
+      acc ^ (msg.eval(acc) + static_cast<uint32_t>(Step * 2654435761u));
+  next = (next << 5) | (next >> 27);
+  if constexpr (Step > 0) {
+    return transform_chain<Step - 1>(msg, next);
+  } else {
+    return next;
+  }
+}
+
+template <std::size_t... Is>
+constexpr auto build_compile_time_table(std::index_sequence<Is...>) {
+  return std::array<uint32_t, sizeof...(Is)>{
+      transform_chain<6>(Payload<Is>{}, static_cast<uint32_t>(Is * 1337u))...};
+}
+
+template <typename Seq> struct VariantFromSeq;
+template <std::size_t... Is> struct VariantFromSeq<std::index_sequence<Is...>> {
+  using type = std::variant<Payload<Is>...>;
+};
+
+constexpr std::size_t kNumTypes = 32;
+using Seq32 = std::make_index_sequence<kNumTypes>;
+using AnyMessage = typename VariantFromSeq<Seq32>::type;
+constexpr auto kCompileTimeWeights = build_compile_time_table(Seq32{});
+
+template <std::size_t... Is>
+AnyMessage make_message_impl(std::size_t idx, uint32_t seed,
+                             std::index_sequence<Is...>) {
+  AnyMessage res = Payload<0>{seed, seed ^ 0x55AAu};
+  (void)((idx == Is
+              ? (
+                    res = [&]() -> AnyMessage {
+                      if constexpr (Is % 4 == 0) {
+                        return Payload<Is>{
+                            static_cast<uint32_t>(seed + Is),
+                            static_cast<uint32_t>(seed ^ (Is * 17u))};
+                      } else if constexpr (Is % 4 == 1) {
+                        return Payload<Is>{(uint64_t(seed) << 32) | Is,
+                                           static_cast<uint32_t>(seed + 99u)};
+                      } else if constexpr (Is % 4 == 2) {
+                        return Payload<Is>{{seed, seed + 1u, seed + 2u,
+                                            static_cast<uint32_t>(seed + Is)}};
+                      } else {
+                        return Payload<Is>{static_cast<int32_t>(seed),
+                                           static_cast<int32_t>(Is + 7u),
+                                           static_cast<int32_t>(seed ^ 0xFFu)};
+                      }
+                    }(),
+                    true)
+              : false) ||
+         ...);
+  return res;
+}
+
+} // namespace MetaBenchDetail
+class VariantDispatchPipeline : public Benchmark {
+private:
+  int64_t n;
+  uint32_t result;
+  std::vector<MetaBenchDetail::AnyMessage> messages;
+
+public:
+  VariantDispatchPipeline();
+
+  std::string name() const override;
+  void prepare() override;
+  void run(int iteration_id) override;
+  uint32_t checksum() override;
+};
+
+VariantDispatchPipeline::VariantDispatchPipeline()
+    : n(static_cast<int64_t>(config_val("amount"))), result(0) {}
+
+std::string VariantDispatchPipeline::name() const {
+  return "Core::Meta::VariantDispatchPipeline";
+}
+
+void VariantDispatchPipeline::prepare() {
+  using namespace MetaBenchDetail;
+  messages.clear();
+  messages.reserve(static_cast<std::size_t>(n));
+  uint32_t rng = 0x12345678u;
+  for (int64_t i = 0; i < n; ++i) {
+    rng = rng * 1664525u + 1013904223u;
+    std::size_t type_idx = (rng >> 16) % kNumTypes;
+    messages.push_back(make_message_impl(type_idx, rng, Seq32{}));
+  }
+}
+
+void VariantDispatchPipeline::run(int iteration_id) {
+  using namespace MetaBenchDetail;
+  uint32_t acc = static_cast<uint32_t>(iteration_id) ^ 0x9E3779B9u;
+
+  for (const auto &msg : messages) {
+    acc =
+        std::visit(MetaBenchDetail::Overloaded{[&](const auto &m) -> uint32_t {
+                     constexpr std::size_t id = std::decay_t<decltype(m)>::id;
+                     uint32_t w = kCompileTimeWeights[id];
+                     return transform_chain<4>(m, acc ^ w);
+                   }},
+                   msg);
+  }
+
+  result ^= acc;
+  result = (result << 7) | (result >> 25);
+}
+
+uint32_t VariantDispatchPipeline::checksum() { return result; }
+
+class ErrorsDeepRAII : public Benchmark {
+private:
+  struct DeepException : std::exception {
+    uint32_t payload;
+    int32_t depth;
+    DeepException(uint32_t p, int32_t d) : payload(p), depth(d) {}
+    const char *what() const noexcept override { return "DeepException"; }
+  };
+
+  struct ScopeGuard {
+    uint32_t &state;
+    uint32_t token;
+    bool active;
+
+    ScopeGuard(uint32_t &s, uint32_t t) noexcept
+        : state(s), token(t), active(true) {
+      state ^= token;
+    }
+
+    ~ScopeGuard() noexcept {
+      if (active) {
+        state = ((state << 3) | (state >> 29)) + token;
+      }
+    }
+
+    void dismiss() noexcept { active = false; }
+  };
+
+  int64_t n;
+  uint32_t result;
+
+  static uint32_t level_6(uint32_t x, uint32_t &guard_acc) {
+    ScopeGuard g(guard_acc, x ^ 0x9E3779B9u);
+    if ((x & 0x7Fu) == 0x55u) {
+      throw DeepException(x * 3u + 1u, 6);
+    }
+    uint32_t v = (x ^ 0xA5A5A5A5u) + 17u;
+    g.dismiss();
+    return v;
+  }
+
+  static uint32_t level_5(uint32_t x, uint32_t &guard_acc) {
+    ScopeGuard g(guard_acc, x + 0x85EBCA6Bu);
+    uint32_t v = level_6(x + 1u, guard_acc);
+    return (v << 1) ^ 0x11111111u;
+  }
+
+  static uint32_t level_4(uint32_t x, uint32_t &guard_acc) {
+    ScopeGuard g(guard_acc, x ^ 0xC2B2AE35u);
+    uint32_t v = level_5(x ^ 0x33u, guard_acc);
+    return v + 31u;
+  }
+
+  static uint32_t level_3(uint32_t x, uint32_t &guard_acc) {
+    ScopeGuard g(guard_acc, x + 0x27D4EB2Fu);
+    uint32_t v = level_4(x + 7u, guard_acc);
+    return (v >> 1) ^ x;
+  }
+
+  static uint32_t level_2(uint32_t x, uint32_t &guard_acc) {
+    ScopeGuard g(guard_acc, x ^ 0x165667B1u);
+    uint32_t v = level_3(x * 3u, guard_acc);
+    return v + 13u;
+  }
+
+  static uint32_t level_1(uint32_t x, uint32_t &guard_acc) {
+    ScopeGuard g(guard_acc, x + 0x9E3779B1u);
+    return level_2(x ^ 0x77u, guard_acc);
+  }
+
+public:
+  ErrorsDeepRAII();
+
+  std::string name() const override;
+  void prepare() override;
+  void run(int iteration_id) override;
+  uint32_t checksum() override;
+};
+
+ErrorsDeepRAII::ErrorsDeepRAII()
+    : n(static_cast<int64_t>(config_val("amount"))), result(0) {}
+
+std::string ErrorsDeepRAII::name() const {
+  return "Core::Exceptions::ErrorsDeepRAII";
+}
+
+void ErrorsDeepRAII::prepare() {}
+
+void ErrorsDeepRAII::run(int iteration_id) {
+  uint32_t ok_acc = static_cast<uint32_t>(iteration_id) + 1u;
+  uint32_t err_acc = 0;
+  uint32_t guard_acc = 0x12345678u;
+
+  for (int64_t i = 0; i < n; ++i) {
+    uint32_t input =
+        static_cast<uint32_t>(i) ^ (static_cast<uint32_t>(iteration_id) * 131u);
+    try {
+      ok_acc += level_1(input, guard_acc);
+    } catch (const DeepException &ex) {
+      err_acc ^= (ex.payload + static_cast<uint32_t>(ex.depth));
+      err_acc = (err_acc << 5) | (err_acc >> 27);
+    }
+  }
+
+  result ^= ok_acc;
+  result = (result << 7) | (result >> 25);
+  result ^= err_acc;
+  result = (result << 5) | (result >> 27);
+  result ^= guard_acc;
+}
+
+uint32_t ErrorsDeepRAII::checksum() { return result; }
+
+class BitfieldPacketDecoder : public Benchmark {
+private:
+  struct PacketHeader {
+    uint64_t version : 3;
+    uint64_t msg_type : 5;
+    uint64_t flags : 8;
+    uint64_t channel_id : 12;
+    uint64_t seq_num : 20;
+    uint64_t payload_len : 10;
+    uint64_t priority : 4;
+    uint64_t checksum_ok : 2;
+  };
+  static_assert(sizeof(PacketHeader) == 8, "Unexpected PacketHeader size");
+
+  struct DecodedRecord {
+    uint32_t route_key;
+    uint32_t adjusted_seq;
+    uint32_t weight;
+    uint16_t flags_mask;
+    uint16_t bucket;
+  };
+
+  int64_t n;
+  uint32_t result;
+  std::vector<uint64_t> raw_stream;
+  std::vector<DecodedRecord> out_records;
+
+public:
+  BitfieldPacketDecoder();
+
+  std::string name() const override;
+  void prepare() override;
+  void run(int iteration_id) override;
+  uint32_t checksum() override;
+};
+
+BitfieldPacketDecoder::BitfieldPacketDecoder()
+    : n(static_cast<int64_t>(config_val("amount"))), result(0) {}
+
+std::string BitfieldPacketDecoder::name() const {
+  return "Core::Parsing::BitfieldPacketDecoder";
+}
+
+void BitfieldPacketDecoder::prepare() {
+  raw_stream.resize(static_cast<std::size_t>(n));
+  out_records.resize(static_cast<std::size_t>(n));
+  uint64_t seed = 0x9E3779B97F4A7C15ULL;
+  for (int64_t i = 0; i < n; ++i) {
+    seed ^= seed << 13;
+    seed ^= seed >> 7;
+    seed ^= seed << 17;
+    raw_stream[static_cast<std::size_t>(i)] = seed;
+  }
+}
+
+void BitfieldPacketDecoder::run(int iteration_id) {
+  const uint64_t salt =
+      static_cast<uint64_t>(iteration_id) * 0x517CC1B727220A95ULL;
+  uint32_t acc = 0;
+
+  for (int64_t i = 0; i < n; ++i) {
+    uint64_t word = raw_stream[static_cast<std::size_t>(i)] ^ salt;
+    PacketHeader hdr{};
+    std::memcpy(&hdr, &word, sizeof(hdr));
+
+    if (hdr.version == 0) {
+      hdr.version = 1;
+    }
+    hdr.flags ^= (hdr.priority << 2);
+    hdr.checksum_ok = (hdr.seq_num ^ hdr.channel_id) & 0x3u;
+
+    DecodedRecord rec{};
+    rec.route_key = static_cast<uint32_t>((hdr.channel_id << 8) | hdr.msg_type);
+    rec.adjusted_seq = static_cast<uint32_t>(hdr.seq_num + hdr.version * 17u);
+    rec.weight = static_cast<uint32_t>(hdr.payload_len * (hdr.priority + 1u));
+    rec.flags_mask = static_cast<uint16_t>((hdr.flags << 4) | hdr.checksum_ok);
+    rec.bucket =
+        static_cast<uint16_t>((rec.route_key ^ rec.adjusted_seq) & 0x3FFu);
+
+    out_records[static_cast<std::size_t>(i)] = rec;
+
+    acc ^= rec.route_key + (rec.adjusted_seq << 3);
+    acc = (acc << 5) | (acc >> 27);
+    acc += rec.weight ^ (uint32_t(rec.flags_mask) << 16) ^ rec.bucket;
+  }
+
+  result ^= acc;
+}
+
+uint32_t BitfieldPacketDecoder::checksum() { return result; }
+
+namespace IterPipelineDetail {
+
+template <typename T> struct SliceRange {
+  const T *ptr;
+  const T *end_ptr;
+
+  constexpr bool empty() const noexcept { return ptr == end_ptr; }
+  constexpr T front() const noexcept { return *ptr; }
+  constexpr void pop_front() noexcept { ++ptr; }
+};
+
+template <typename Range, typename Pred> struct FilterRange {
+  Range base;
+  Pred pred;
+
+  constexpr FilterRange(Range r, Pred p)
+      : base(std::move(r)), pred(std::move(p)) {
+    skip_invalid();
+  }
+
+  constexpr void skip_invalid() noexcept {
+    while (!base.empty() && !pred(base.front())) {
+      base.pop_front();
+    }
+  }
+
+  constexpr bool empty() const noexcept { return base.empty(); }
+  constexpr auto front() const noexcept { return base.front(); }
+  constexpr void pop_front() noexcept {
+    base.pop_front();
+    skip_invalid();
+  }
+};
+
+template <typename Range, typename Pred>
+FilterRange(Range, Pred) -> FilterRange<Range, Pred>;
+
+template <typename Range, typename Fn> struct MapRange {
+  Range base;
+  Fn fn;
+
+  constexpr bool empty() const noexcept { return base.empty(); }
+  constexpr auto front() const noexcept { return fn(base.front()); }
+  constexpr void pop_front() noexcept { base.pop_front(); }
+};
+
+template <typename Range, typename Fn>
+MapRange(Range, Fn) -> MapRange<Range, Fn>;
+
+template <typename Range> struct TakeRange {
+  Range base;
+  std::size_t remaining;
+
+  constexpr bool empty() const noexcept {
+    return remaining == 0 || base.empty();
+  }
+  constexpr auto front() const noexcept { return base.front(); }
+  constexpr void pop_front() noexcept {
+    base.pop_front();
+    --remaining;
+  }
+};
+
+template <typename Range> TakeRange(Range, std::size_t) -> TakeRange<Range>;
+
+template <typename Range, typename Acc, typename Fn>
+constexpr Acc fold_range(Range r, Acc init, Fn fn) noexcept {
+  while (!r.empty()) {
+    init = fn(init, r.front());
+    r.pop_front();
+  }
+  return init;
+}
+
+} // namespace IterPipelineDetail
+class IteratorAdaptorPipeline : public Benchmark {
+private:
+  int64_t n;
+  uint32_t result;
+  std::vector<uint32_t> data;
+
+public:
+  IteratorAdaptorPipeline();
+
+  std::string name() const override;
+  void prepare() override;
+  void run(int iteration_id) override;
+  uint32_t checksum() override;
+};
+
+IteratorAdaptorPipeline::IteratorAdaptorPipeline()
+    : n(static_cast<int64_t>(config_val("amount"))), result(0) {}
+
+std::string IteratorAdaptorPipeline::name() const {
+  return "Core::Abstractions::IteratorAdaptorPipeline";
+}
+
+void IteratorAdaptorPipeline::prepare() {
+  data.resize(static_cast<std::size_t>(n));
+  uint32_t s = 0xA341316Cu;
+  for (int64_t i = 0; i < n; ++i) {
+    s = s * 1664525u + 1013904223u;
+    data[static_cast<std::size_t>(i)] = s;
+  }
+}
+
+void IteratorAdaptorPipeline::run(int iteration_id) {
+  using namespace IterPipelineDetail;
+  const uint32_t mask = static_cast<uint32_t>(iteration_id) * 2654435761u;
+
+  auto r0 = SliceRange<uint32_t>{data.data(), data.data() + data.size()};
+  auto r1 = FilterRange{r0, [](uint32_t x) noexcept { return (x & 3u) != 0; }};
+  auto r2 = MapRange{
+      r1, [mask](uint32_t x) noexcept { return (x ^ mask) * 3u + 1u; }};
+  auto r3 = FilterRange{r2, [](uint32_t x) noexcept { return (x % 5u) != 2u; }};
+  auto r4 =
+      MapRange{r3, [](uint32_t x) noexcept { return (x << 7) | (x >> 25); }};
+  auto r5 = TakeRange{r4, static_cast<std::size_t>(n / 2)};
+
+  uint32_t acc = fold_range(
+      r5, static_cast<uint32_t>(iteration_id),
+      [](uint32_t a, uint32_t b) noexcept { return (a + b) ^ (b >> 3); });
+
+  result ^= acc;
+  result = (result << 3) | (result >> 29);
+}
+
+uint32_t IteratorAdaptorPipeline::checksum() { return result; }
+
+class LockFreeCasRing : public Benchmark {
+private:
+  struct Cell {
+    std::atomic<std::size_t> sequence;
+    uint64_t data;
+  };
+
+  class MpmcRing {
+  private:
+    static constexpr std::size_t kCacheLine = 64;
+    std::vector<Cell> buffer;
+    const std::size_t mask;
+
+    alignas(kCacheLine) std::atomic<std::size_t> enqueue_pos{0};
+    alignas(kCacheLine) std::atomic<std::size_t> dequeue_pos{0};
+
+  public:
+    explicit MpmcRing(std::size_t size_pow2)
+        : buffer(size_pow2), mask(size_pow2 - 1) {
+      for (std::size_t i = 0; i < size_pow2; ++i) {
+        buffer[i].sequence.store(i, std::memory_order_relaxed);
+      }
+    }
+
+    bool try_enqueue(uint64_t value) noexcept {
+      Cell *cell;
+      std::size_t pos = enqueue_pos.load(std::memory_order_relaxed);
+      for (;;) {
+        cell = &buffer[pos & mask];
+        std::size_t seq = cell->sequence.load(std::memory_order_acquire);
+        intptr_t dif = static_cast<intptr_t>(seq) - static_cast<intptr_t>(pos);
+        if (dif == 0) {
+          if (enqueue_pos.compare_exchange_weak(pos, pos + 1,
+                                                std::memory_order_relaxed)) {
+            break;
+          }
+        } else if (dif < 0) {
+          return false;
+        } else {
+          pos = enqueue_pos.load(std::memory_order_relaxed);
+        }
+      }
+      cell->data = value;
+      cell->sequence.store(pos + 1, std::memory_order_release);
+      return true;
+    }
+
+    bool try_dequeue(uint64_t &value) noexcept {
+      Cell *cell;
+      std::size_t pos = dequeue_pos.load(std::memory_order_relaxed);
+      for (;;) {
+        cell = &buffer[pos & mask];
+        std::size_t seq = cell->sequence.load(std::memory_order_acquire);
+        intptr_t dif =
+            static_cast<intptr_t>(seq) - static_cast<intptr_t>(pos + 1);
+        if (dif == 0) {
+          if (dequeue_pos.compare_exchange_weak(pos, pos + 1,
+                                                std::memory_order_relaxed)) {
+            break;
+          }
+        } else if (dif < 0) {
+          return false;
+        } else {
+          pos = dequeue_pos.load(std::memory_order_relaxed);
+        }
+      }
+      value = cell->data;
+      cell->sequence.store(pos + mask + 1, std::memory_order_release);
+      return true;
+    }
+  };
+
+  int64_t n;
+  uint32_t result;
+
+  static uint64_t mix64(uint64_t x) noexcept {
+    x ^= x >> 30;
+    x *= 0xBF58476D1CE4E5B9ULL;
+    x ^= x >> 27;
+    x *= 0x94D049BB133111EBULL;
+    x ^= x >> 31;
+    return x;
+  }
+
+public:
+  LockFreeCasRing();
+
+  std::string name() const override;
+  void prepare() override;
+  void run(int iteration_id) override;
+  uint32_t checksum() override;
+};
+
+LockFreeCasRing::LockFreeCasRing()
+    : n(static_cast<int64_t>(config_val("amount"))), result(0) {}
+
+std::string LockFreeCasRing::name() const {
+  return "Core::Concurrency::LockFreeCasRing";
+}
+
+void LockFreeCasRing::prepare() {}
+
+void LockFreeCasRing::run(int iteration_id) {
+  constexpr int kProducers = 4;
+  constexpr int kConsumers = 4;
+  constexpr std::size_t kRingSize = 1024;
+  MpmcRing ring(kRingSize);
+  const int64_t per_worker = n / kProducers;
+  const uint64_t seed_base =
+      static_cast<uint64_t>(iteration_id) * 0x9E3779B97F4A7C15ULL;
+
+  std::vector<uint64_t> consumer_xor(kConsumers, 0);
+  std::vector<uint64_t> consumer_sum(kConsumers, 0);
+  std::vector<std::thread> threads;
+  threads.reserve(kProducers + kConsumers);
+
+  for (int p = 0; p < kProducers; ++p) {
+    threads.emplace_back([&, p]() {
+      uint64_t p_salt =
+          seed_base ^ (static_cast<uint64_t>(p + 1) * 0x123456789ABCDEFULL);
+      for (int64_t i = 0; i < per_worker; ++i) {
+        uint64_t val = mix64(static_cast<uint64_t>(i) ^ p_salt);
+        while (!ring.try_enqueue(val)) {
+          std::this_thread::yield();
+        }
+      }
+    });
+  }
+
+  for (int c = 0; c < kConsumers; ++c) {
+    threads.emplace_back([&, c]() {
+      uint64_t local_xor = 0;
+      uint64_t local_sum = 0;
+      uint64_t val = 0;
+      for (int64_t i = 0; i < per_worker; ++i) {
+        while (!ring.try_dequeue(val)) {
+          std::this_thread::yield();
+        }
+        local_xor ^= val;
+        local_sum += val;
+      }
+      consumer_xor[c] = local_xor;
+      consumer_sum[c] = local_sum;
+    });
+  }
+
+  for (auto &t : threads) {
+    t.join();
+  }
+
+  uint64_t total_xor = 0;
+  uint64_t total_sum = 0;
+  for (int c = 0; c < kConsumers; ++c) {
+    total_xor ^= consumer_xor[c];
+    total_sum += consumer_sum[c];
+  }
+
+  uint32_t folded = static_cast<uint32_t>(total_xor ^ (total_xor >> 32)) ^
+                    static_cast<uint32_t>(total_sum ^ (total_sum >> 32));
+  result ^= folded;
+  result = (result << 5) | (result >> 27);
+}
+
+uint32_t LockFreeCasRing::checksum() { return result; }
+
+class BitboardCheckers : public Benchmark {
+private:
+  struct Board {
+    uint32_t wp;
+    uint32_t bp;
+    uint32_t k;
+  };
+
+  static constexpr uint32_t kMaskL3 = 0x0E0E0E0Eu;
+  static constexpr uint32_t kMaskL5 = 0x00707070u;
+  static constexpr uint32_t kMaskR3 = 0x70707070u;
+  static constexpr uint32_t kMaskR5 = 0x0E0E0E00u;
+
+  static constexpr uint32_t kRow8 = 0xF0000000u;
+  static constexpr uint32_t kRow1 = 0x0000000Fu;
+  int32_t search_depth;
+  uint32_t result;
+
+  static inline int ctz32(uint32_t x) noexcept { return __builtin_ctz(x); }
+
+  static void gen_white_jumps(Board b, uint32_t sq_bit, bool is_king,
+                              std::vector<Board> &out, bool &found_any) {
+    uint32_t empty = ~(b.wp | b.bp);
+    bool continued = false;
+
+    auto try_dir = [&](uint32_t cap_bit, uint32_t dst_bit) {
+      if ((b.bp & cap_bit) && (empty & dst_bit)) {
+        continued = true;
+        found_any = true;
+        Board nb = b;
+        nb.wp = (nb.wp ^ sq_bit) | dst_bit;
+        nb.bp ^= cap_bit;
+        nb.k &= ~cap_bit;
+        if (is_king) {
+          nb.k = (nb.k ^ sq_bit) | dst_bit;
+        } else if (dst_bit & kRow8) {
+          nb.k |= dst_bit;
+          out.push_back(nb);
+          return;
+        }
+        gen_white_jumps(nb, dst_bit, is_king, out, found_any);
+      }
+    };
+
+    try_dir(sq_bit << 4, (sq_bit & kMaskL3) << 7);
+    if (sq_bit & kMaskL5)
+      try_dir(sq_bit << 5, sq_bit << 9);
+    try_dir((sq_bit & kMaskR3) << 3, sq_bit << 7);
+    if (sq_bit & kMaskR5)
+      try_dir(sq_bit << 4, sq_bit << 9);
+
+    if (is_king) {
+      try_dir((sq_bit & kMaskR3) >> 4, sq_bit >> 7);
+      if (sq_bit & kMaskR5)
+        try_dir(sq_bit >> 5, sq_bit >> 9);
+      try_dir((sq_bit & kMaskL3) >> 3, sq_bit >> 7);
+      if (sq_bit & kMaskL5)
+        try_dir(sq_bit >> 4, sq_bit >> 9);
+    }
+
+    if (!continued) {
+      out.push_back(b);
+    }
+  }
+
+  static void gen_black_jumps(Board b, uint32_t sq_bit, bool is_king,
+                              std::vector<Board> &out, bool &found_any) {
+    uint32_t empty = ~(b.wp | b.bp);
+    bool continued = false;
+
+    auto try_dir = [&](uint32_t cap_bit, uint32_t dst_bit) {
+      if ((b.wp & cap_bit) && (empty & dst_bit)) {
+        continued = true;
+        found_any = true;
+        Board nb = b;
+        nb.bp = (nb.bp ^ sq_bit) | dst_bit;
+        nb.wp ^= cap_bit;
+        nb.k &= ~cap_bit;
+        if (is_king) {
+          nb.k = (nb.k ^ sq_bit) | dst_bit;
+        } else if (dst_bit & kRow1) {
+          nb.k |= dst_bit;
+          out.push_back(nb);
+          return;
+        }
+        gen_black_jumps(nb, dst_bit, is_king, out, found_any);
+      }
+    };
+
+    try_dir((sq_bit & kMaskR3) >> 4, sq_bit >> 7);
+    if (sq_bit & kMaskR5)
+      try_dir(sq_bit >> 5, sq_bit >> 9);
+    try_dir((sq_bit & kMaskL3) >> 3, sq_bit >> 7);
+    if (sq_bit & kMaskL5)
+      try_dir(sq_bit >> 4, sq_bit >> 9);
+
+    if (is_king) {
+      try_dir(sq_bit << 4, (sq_bit & kMaskL3) << 7);
+      if (sq_bit & kMaskL5)
+        try_dir(sq_bit << 5, sq_bit << 9);
+      try_dir((sq_bit & kMaskR3) << 3, sq_bit << 7);
+      if (sq_bit & kMaskR5)
+        try_dir(sq_bit << 4, sq_bit << 9);
+    }
+
+    if (!continued) {
+      out.push_back(b);
+    }
+  }
+
+  static void generate_moves(Board b, bool white_turn,
+                             std::vector<Board> &moves) {
+    moves.clear();
+    uint32_t empty = ~(b.wp | b.bp);
+
+    if (white_turn) {
+      uint32_t pieces = b.wp;
+      while (pieces) {
+        uint32_t sq = 1u << ctz32(pieces);
+        pieces &= pieces - 1;
+        bool found = false;
+        std::size_t prev_sz = moves.size();
+        gen_white_jumps(b, sq, (b.k & sq) != 0, moves, found);
+        if (!found)
+          moves.resize(prev_sz);
+      }
+      if (!moves.empty())
+        return;
+
+      pieces = b.wp;
+      while (pieces) {
+        uint32_t sq = 1u << ctz32(pieces);
+        pieces &= pieces - 1;
+        bool is_king = (b.k & sq) != 0;
+        uint32_t targets =
+            ((sq << 4) | ((sq & kMaskL3) << 3) | ((sq & kMaskL5) << 5)) & empty;
+        if (is_king) {
+          targets |=
+              ((sq >> 4) | ((sq & kMaskR3) >> 3) | ((sq & kMaskR5) >> 5)) &
+              empty;
+        }
+        while (targets) {
+          uint32_t dst = 1u << ctz32(targets);
+          targets &= targets - 1;
+          Board nb = b;
+          nb.wp = (nb.wp ^ sq) | dst;
+          if (is_king) {
+            nb.k = (nb.k ^ sq) | dst;
+          } else if (dst & kRow8) {
+            nb.k |= dst;
+          }
+          moves.push_back(nb);
+        }
+      }
+    } else {
+      uint32_t pieces = b.bp;
+      while (pieces) {
+        uint32_t sq = 1u << ctz32(pieces);
+        pieces &= pieces - 1;
+        bool found = false;
+        std::size_t prev_sz = moves.size();
+        gen_black_jumps(b, sq, (b.k & sq) != 0, moves, found);
+        if (!found)
+          moves.resize(prev_sz);
+      }
+      if (!moves.empty())
+        return;
+
+      pieces = b.bp;
+      while (pieces) {
+        uint32_t sq = 1u << ctz32(pieces);
+        pieces &= pieces - 1;
+        bool is_king = (b.k & sq) != 0;
+        uint32_t targets =
+            ((sq >> 4) | ((sq & kMaskR3) >> 3) | ((sq & kMaskR5) >> 5)) & empty;
+        if (is_king) {
+          targets |=
+              ((sq << 4) | ((sq & kMaskL3) << 3) | ((sq & kMaskL5) << 5)) &
+              empty;
+        }
+        while (targets) {
+          uint32_t dst = 1u << ctz32(targets);
+          targets &= targets - 1;
+          Board nb = b;
+          nb.bp = (nb.bp ^ sq) | dst;
+          if (is_king) {
+            nb.k = (nb.k ^ sq) | dst;
+          } else if (dst & kRow1) {
+            nb.k |= dst;
+          }
+          moves.push_back(nb);
+        }
+      }
+    }
+  }
+
+  static uint64_t perft(Board b, int depth, bool white_turn,
+                        uint32_t &hash_acc) {
+    if (depth == 0) {
+      hash_acc ^=
+          (b.wp * 2654435761u) ^ (b.bp * 2246822519u) ^ (b.k * 3266489917u);
+      return 1;
+    }
+    std::vector<Board> moves;
+    moves.reserve(24);
+    generate_moves(b, white_turn, moves);
+    if (depth == 1) {
+      for (const auto &m : moves) {
+        hash_acc ^=
+            (m.wp * 2654435761u) ^ (m.bp * 2246822519u) ^ (m.k * 3266489917u);
+      }
+      return moves.size();
+    }
+    uint64_t nodes = 0;
+    for (const auto &m : moves) {
+      nodes += perft(m, depth - 1, !white_turn, hash_acc);
+    }
+    return nodes;
+  }
+
+public:
+  BitboardCheckers();
+  std::string name() const override;
+  void prepare() override;
+  void run(int iteration_id) override;
+  uint32_t checksum() override;
+};
+
+BitboardCheckers::BitboardCheckers()
+    : search_depth(static_cast<int32_t>(config_val("depth"))), result(0) {}
+
+std::string BitboardCheckers::name() const {
+  return "Core::Games::BitboardCheckers";
+}
+
+void BitboardCheckers::prepare() {}
+
+void BitboardCheckers::run(int iteration_id) {
+  Board start{0x00000FFFu, 0xFFF00000u, 0x00000000u};
+  if (iteration_id & 1) {
+    start = Board{0x00038EEFu, 0xF771C000u, 0x00020000u};
+  }
+
+  uint32_t hash_acc = static_cast<uint32_t>(iteration_id) ^ 0x9E3779B9u;
+  uint64_t nodes =
+      perft(start, search_depth, (iteration_id % 2) == 0, hash_acc);
+
+  result ^= static_cast<uint32_t>(nodes ^ (nodes >> 32)) ^ hash_acc;
+  result = (result << 5) | (result >> 27);
+}
+
+uint32_t BitboardCheckers::checksum() { return result; }
+
+class WaveFunctionCollapse : public Benchmark {
+private:
+  static constexpr std::size_t kNumTiles = 32;
+  using TileMask = std::bitset<kNumTiles>;
+
+  int32_t grid_size;
+  uint32_t result;
+  std::array<std::array<TileMask, kNumTiles>, 4> compat;
+
+  static uint32_t xorshift32(uint32_t &state) noexcept {
+    state ^= state << 13;
+    state ^= state >> 17;
+    state ^= state << 5;
+    return state;
+  }
+
+  static std::size_t select_kth_bit(const TileMask &mask,
+                                    std::size_t k) noexcept {
+    for (std::size_t i = 0; i < kNumTiles; ++i) {
+      if (mask.test(i)) {
+        if (k == 0)
+          return i;
+        --k;
+      }
+    }
+    return 0;
+  }
+
+public:
+  WaveFunctionCollapse();
+  std::string name() const override;
+  void prepare() override;
+  void run(int iteration_id) override;
+  uint32_t checksum() override;
+};
+
+WaveFunctionCollapse::WaveFunctionCollapse()
+    : grid_size(static_cast<int32_t>(config_val("grid_size"))), result(0) {}
+
+std::string WaveFunctionCollapse::name() const {
+  return "Core::Games::WaveFunctionCollapse";
+}
+
+void WaveFunctionCollapse::prepare() {
+  std::array<std::array<uint8_t, 4>, kNumTiles> sockets{};
+  uint32_t rng = 0x5A17C391u;
+  for (std::size_t t = 0; t < kNumTiles; ++t) {
+    for (int d = 0; d < 4; ++d) {
+      sockets[t][d] = static_cast<uint8_t>(xorshift32(rng) & 0x3u);
+    }
+  }
+
+  constexpr int opp[4] = {2, 3, 0, 1};
+  for (int d = 0; d < 4; ++d) {
+    for (std::size_t a = 0; a < kNumTiles; ++a) {
+      TileMask m;
+      for (std::size_t b = 0; b < kNumTiles; ++b) {
+        if (sockets[a][d] == sockets[b][opp[d]]) {
+          m.set(b);
+        }
+      }
+      if (m.count() < 2) {
+        m.set((a + 1) % kNumTiles);
+        m.set((a + 7) % kNumTiles);
+      }
+      compat[d][a] = m;
+    }
+  }
+}
+
+void WaveFunctionCollapse::run(int iteration_id) {
+  const int32_t W = grid_size;
+  const int32_t H = grid_size;
+  const std::size_t total_cells = static_cast<std::size_t>(W) * H;
+
+  TileMask full_mask;
+  full_mask.set();
+
+  std::vector<TileMask> grid(total_cells, full_mask);
+  std::vector<int32_t> prop_queue;
+  prop_queue.reserve(total_cells * 2);
+
+  uint32_t rng = static_cast<uint32_t>(iteration_id + 1) * 0x9E3779B9u;
+  uint32_t contradictions = 0;
+
+  constexpr int dx[4] = {0, 1, 0, -1};
+  constexpr int dy[4] = {-1, 0, 1, 0};
+
+  while (true) {
+    std::size_t best_count = kNumTiles + 1;
+    int32_t best_idx = -1;
+    uint32_t ties = 0;
+
+    for (std::size_t i = 0; i < total_cells; ++i) {
+      std::size_t cnt = grid[i].count();
+      if (cnt > 1) {
+        if (cnt < best_count) {
+          best_count = cnt;
+          best_idx = static_cast<int32_t>(i);
+          ties = 1;
+        } else if (cnt == best_count) {
+          ++ties;
+          if ((xorshift32(rng) % ties) == 0) {
+            best_idx = static_cast<int32_t>(i);
+          }
+        }
+      }
+    }
+
+    if (best_idx == -1) {
+      break;
+    }
+
+    std::size_t pick = xorshift32(rng) % best_count;
+    std::size_t chosen_tile = select_kth_bit(grid[best_idx], pick);
+    grid[best_idx].reset();
+    grid[best_idx].set(chosen_tile);
+
+    prop_queue.clear();
+    prop_queue.push_back(best_idx);
+    bool failed = false;
+
+    std::size_t q_head = 0;
+    while (q_head < prop_queue.size()) {
+      int32_t cur = prop_queue[q_head++];
+      int32_t cx = cur % W;
+      int32_t cy = cur / W;
+      const TileMask &cur_mask = grid[cur];
+
+      for (int d = 0; d < 4; ++d) {
+        int32_t nx = cx + dx[d];
+        int32_t ny = cy + dy[d];
+        if (nx < 0 || nx >= W || ny < 0 || ny >= H)
+          continue;
+
+        int32_t n_idx = ny * W + nx;
+        TileMask allowed;
+        for (std::size_t t = 0; t < kNumTiles; ++t) {
+          if (cur_mask.test(t)) {
+            allowed |= compat[d][t];
+          }
+        }
+
+        TileMask next_mask = grid[n_idx] & allowed;
+        if (next_mask != grid[n_idx]) {
+          if (next_mask.none()) {
+            failed = true;
+            break;
+          }
+          grid[n_idx] = next_mask;
+          prop_queue.push_back(n_idx);
+        }
+      }
+      if (failed)
+        break;
+    }
+
+    if (failed) {
+      ++contradictions;
+      std::fill(grid.begin(), grid.end(), full_mask);
+    }
+  }
+
+  uint32_t acc = contradictions * 2654435761u;
+  for (std::size_t i = 0; i < total_cells; ++i) {
+    uint32_t tile_id = static_cast<uint32_t>(select_kth_bit(grid[i], 0));
+    acc =
+        ((acc << 5) | (acc >> 27)) ^ (tile_id + static_cast<uint32_t>(i) * 17u);
+  }
+
+  result ^= acc;
+}
+
+uint32_t WaveFunctionCollapse::checksum() { return result; }
+
+class FovShadowcasting : public Benchmark {
+private:
+  struct Slope {
+    int32_t num;
+    int32_t den;
+    constexpr bool greater_than(int32_t n, int32_t d) const noexcept {
+      return static_cast<int64_t>(num) * d > static_cast<int64_t>(n) * den;
+    }
+    constexpr bool less_than(int32_t n, int32_t d) const noexcept {
+      return static_cast<int64_t>(num) * d < static_cast<int64_t>(n) * den;
+    }
+  };
+
+  int32_t grid_size;
+  int32_t num_sources;
+  int32_t view_radius;
+  uint32_t result;
+
+  std::vector<uint8_t> walls;
+  std::vector<uint16_t> light_map;
+
+  void cast_octant(int32_t ox, int32_t oy, int32_t row, Slope start, Slope end,
+                   int32_t xx, int32_t xy, int32_t yx, int32_t yy) {
+    if (start.less_than(end.num, end.den))
+      return;
+
+    const int32_t W = grid_size;
+    const int32_t H = grid_size;
+    const int32_t r_sq = view_radius * view_radius;
+
+    Slope next_start = start;
+
+    for (int32_t i = row; i <= view_radius; ++i) {
+      bool blocked = false;
+      for (int32_t dx = -i, dy = -i; dx <= 0; ++dx) {
+        int32_t l_num = dx * 2 - 1;
+        int32_t l_den = dy * 2 + 1;
+        int32_t r_num = dx * 2 + 1;
+        int32_t r_den = dy * 2 - 1;
+
+        if (start.less_than(-r_num, -r_den))
+          continue;
+        if (end.greater_than(-l_num, -l_den))
+          break;
+
+        int32_t map_x = ox + dx * xx + dy * xy;
+        int32_t map_y = oy + dx * yx + dy * yy;
+        if (map_x < 0 || map_x >= W || map_y < 0 || map_y >= H)
+          continue;
+
+        int32_t dist_sq = dx * dx + dy * dy;
+        std::size_t idx = static_cast<std::size_t>(map_y) * W + map_x;
+        bool is_wall = (walls[idx] != 0);
+
+        if (dist_sq <= r_sq) {
+          uint16_t intensity =
+              static_cast<uint16_t>(view_radius * view_radius - dist_sq + 1);
+          light_map[idx] += intensity;
+        }
+
+        if (blocked) {
+          if (is_wall) {
+            next_start = Slope{-r_num, -r_den};
+          } else {
+            blocked = false;
+            start = next_start;
+          }
+        } else if (is_wall && i < view_radius) {
+          blocked = true;
+          cast_octant(ox, oy, i + 1, start, Slope{-l_num, -l_den}, xx, xy, yx,
+                      yy);
+          next_start = Slope{-r_num, -r_den};
+        }
+      }
+      if (blocked)
+        break;
+    }
+  }
+
+  void compute_fov(int32_t ox, int32_t oy) {
+    static constexpr int32_t mult[4][8] = {
+        {1, 0, 0, -1, -1, 0, 0, 1},
+        {0, 1, -1, 0, 0, -1, 1, 0},
+        {0, 1, 1, 0, 0, -1, -1, 0},
+        {1, 0, 0, 1, -1, 0, 0, -1},
+    };
+
+    if (ox >= 0 && ox < grid_size && oy >= 0 && oy < grid_size) {
+      light_map[static_cast<std::size_t>(oy) * grid_size + ox] +=
+          static_cast<uint16_t>(view_radius * view_radius + 1);
+    }
+
+    for (int oct = 0; oct < 8; ++oct) {
+      cast_octant(ox, oy, 1, Slope{1, 1}, Slope{0, 1}, mult[0][oct],
+                  mult[1][oct], mult[2][oct], mult[3][oct]);
+    }
+  }
+
+public:
+  FovShadowcasting();
+  std::string name() const override;
+  void prepare() override;
+  void run(int iteration_id) override;
+  uint32_t checksum() override;
+};
+
+FovShadowcasting::FovShadowcasting()
+    : grid_size(static_cast<int32_t>(config_val("grid_size"))),
+      num_sources(static_cast<int32_t>(config_val("sources"))),
+      view_radius(static_cast<int32_t>(config_val("radius"))), result(0) {}
+
+std::string FovShadowcasting::name() const {
+  return "Core::Games::FovShadowcasting";
+}
+
+void FovShadowcasting::prepare() {
+  const std::size_t total = static_cast<std::size_t>(grid_size) * grid_size;
+  walls.assign(total, 0);
+  light_map.assign(total, 0);
+
+  uint32_t rng = 0x7F4A7C15u;
+  for (int32_t y = 0; y < grid_size; ++y) {
+    for (int32_t x = 0; x < grid_size; ++x) {
+      rng = rng * 1664525u + 1013904223u;
+      std::size_t idx = static_cast<std::size_t>(y) * grid_size + x;
+      if (x == 0 || y == 0 || x == grid_size - 1 || y == grid_size - 1) {
+        walls[idx] = 1;
+      } else if ((x % 16 == 0 || y % 16 == 0) && ((rng >> 24) & 7u) != 0) {
+        walls[idx] = 1;
+      } else if (((rng >> 16) & 15u) == 0) {
+        walls[idx] = 1;
+      }
+    }
+  }
+}
+
+void FovShadowcasting::run(int iteration_id) {
+  std::fill(light_map.begin(), light_map.end(), 0);
+
+  uint32_t rng = static_cast<uint32_t>(iteration_id + 1) * 2654435761u;
+  const int32_t span = std::max(1, grid_size - 2);
+
+  for (int32_t s = 0; s < num_sources; ++s) {
+    rng = rng * 1664525u + 1013904223u;
+    int32_t sx = 1 + static_cast<int32_t>((rng >> 16) % span);
+    rng = rng * 1664525u + 1013904223u;
+    int32_t sy = 1 + static_cast<int32_t>((rng >> 16) % span);
+    compute_fov(sx, sy);
+  }
+
+  uint32_t acc = 0;
+  for (std::size_t i = 0; i < light_map.size(); ++i) {
+    if (light_map[i] != 0) {
+      acc ^= (static_cast<uint32_t>(light_map[i]) +
+              static_cast<uint32_t>(i) * 13u);
+      acc = (acc << 5) | (acc >> 27);
+    }
+  }
+
+  result ^= acc;
+}
+
+uint32_t FovShadowcasting::checksum() { return result; }
+
+class JumpPointSearch : public Benchmark {
+private:
+  struct OpenNode {
+    int32_t f;
+    int32_t idx;
+    bool operator>(const OpenNode &other) const noexcept { return f > other.f; }
+  };
+
+  int32_t grid_size;
+  int32_t num_queries;
+  uint32_t result;
+  std::vector<uint8_t> blocked;
+  inline bool is_walkable(int32_t x, int32_t y) const noexcept {
+    return x >= 0 && x < grid_size && y >= 0 && y < grid_size &&
+           blocked[static_cast<std::size_t>(y) * grid_size + x] == 0;
+  }
+
+  static inline int32_t octile_heuristic(int32_t x1, int32_t y1, int32_t x2,
+                                         int32_t y2) noexcept {
+    int32_t dx = std::abs(x1 - x2);
+    int32_t dy = std::abs(y1 - y2);
+    int32_t mn = std::min(dx, dy);
+    int32_t mx = std::max(dx, dy);
+    return 14 * mn + 10 * (mx - mn);
+  }
+
+  int32_t jump(int32_t x, int32_t y, int32_t dx, int32_t dy, int32_t gx,
+               int32_t gy) const noexcept {
+    while (true) {
+      x += dx;
+      y += dy;
+      if (!is_walkable(x, y))
+        return -1;
+      if (x == gx && y == gy)
+        return y * grid_size + x;
+
+      if (dx != 0 && dy != 0) {
+        if ((is_walkable(x - dx, y + dy) && !is_walkable(x - dx, y)) ||
+            (is_walkable(x + dx, y - dy) && !is_walkable(x, y - dy))) {
+          return y * grid_size + x;
+        }
+        if (jump(x, y, dx, 0, gx, gy) != -1 ||
+            jump(x, y, 0, dy, gx, gy) != -1) {
+          return y * grid_size + x;
+        }
+      } else if (dx != 0) {
+        if ((is_walkable(x + dx, y + 1) && !is_walkable(x, y + 1)) ||
+            (is_walkable(x + dx, y - 1) && !is_walkable(x, y - 1))) {
+          return y * grid_size + x;
+        }
+      } else {
+        if ((is_walkable(x + 1, y + dy) && !is_walkable(x + 1, y)) ||
+            (is_walkable(x - 1, y + dy) && !is_walkable(x - 1, y))) {
+          return y * grid_size + x;
+        }
+      }
+    }
+  }
+
+  int32_t find_path(int32_t sx, int32_t sy, int32_t gx, int32_t gy,
+                    std::vector<int32_t> &g_score, std::vector<int32_t> &parent,
+                    std::vector<uint32_t> &visited_gen, uint32_t gen) const {
+    const int32_t start_idx = sy * grid_size + sx;
+    const int32_t goal_idx = gy * grid_size + gx;
+
+    std::priority_queue<OpenNode, std::vector<OpenNode>, std::greater<OpenNode>>
+        open;
+
+    visited_gen[start_idx] = gen;
+    g_score[start_idx] = 0;
+    parent[start_idx] = -1;
+    open.push({octile_heuristic(sx, sy, gx, gy), start_idx});
+
+    while (!open.empty()) {
+      OpenNode cur = open.top();
+      open.pop();
+
+      const int32_t c_idx = cur.idx;
+      if (c_idx == goal_idx) {
+        return g_score[c_idx];
+      }
+
+      const int32_t cx = c_idx % grid_size;
+      const int32_t cy = c_idx / grid_size;
+      const int32_t cur_g = g_score[c_idx];
+      if (cur.f > cur_g + octile_heuristic(cx, cy, gx, gy)) {
+        continue;
+      }
+
+      int32_t dirs[8][2];
+      int dir_count = 0;
+
+      const int32_t p_idx = parent[c_idx];
+      if (p_idx == -1) {
+        for (int32_t dy = -1; dy <= 1; ++dy) {
+          for (int32_t dx = -1; dx <= 1; ++dx) {
+            if (dx != 0 || dy != 0) {
+              dirs[dir_count][0] = dx;
+              dirs[dir_count][1] = dy;
+              ++dir_count;
+            }
+          }
+        }
+      } else {
+        int32_t px = p_idx % grid_size;
+        int32_t py = p_idx / grid_size;
+        int32_t dx = (cx > px) ? 1 : ((cx < px) ? -1 : 0);
+        int32_t dy = (cy > py) ? 1 : ((cy < py) ? -1 : 0);
+
+        if (dx != 0 && dy != 0) {
+          if (is_walkable(cx, cy + dy)) {
+            dirs[dir_count][0] = 0;
+            dirs[dir_count][1] = dy;
+            ++dir_count;
+          }
+          if (is_walkable(cx + dx, cy)) {
+            dirs[dir_count][0] = dx;
+            dirs[dir_count][1] = 0;
+            ++dir_count;
+          }
+          if (is_walkable(cx + dx, cy + dy)) {
+            dirs[dir_count][0] = dx;
+            dirs[dir_count][1] = dy;
+            ++dir_count;
+          }
+          if (!is_walkable(cx - dx, cy) && is_walkable(cx - dx, cy + dy)) {
+            dirs[dir_count][0] = -dx;
+            dirs[dir_count][1] = dy;
+            ++dir_count;
+          }
+          if (!is_walkable(cx, cy - dy) && is_walkable(cx + dx, cy - dy)) {
+            dirs[dir_count][0] = dx;
+            dirs[dir_count][1] = -dy;
+            ++dir_count;
+          }
+        } else if (dx != 0) {
+          if (is_walkable(cx + dx, cy)) {
+            dirs[dir_count][0] = dx;
+            dirs[dir_count][1] = 0;
+            ++dir_count;
+          }
+          if (!is_walkable(cx, cy + 1) && is_walkable(cx + dx, cy + 1)) {
+            dirs[dir_count][0] = dx;
+            dirs[dir_count][1] = 1;
+            ++dir_count;
+          }
+          if (!is_walkable(cx, cy - 1) && is_walkable(cx + dx, cy - 1)) {
+            dirs[dir_count][0] = dx;
+            dirs[dir_count][1] = -1;
+            ++dir_count;
+          }
+        } else {
+          if (is_walkable(cx, cy + dy)) {
+            dirs[dir_count][0] = 0;
+            dirs[dir_count][1] = dy;
+            ++dir_count;
+          }
+          if (!is_walkable(cx + 1, cy) && is_walkable(cx + 1, cy + dy)) {
+            dirs[dir_count][0] = 1;
+            dirs[dir_count][1] = dy;
+            ++dir_count;
+          }
+          if (!is_walkable(cx - 1, cy) && is_walkable(cx - 1, cy + dy)) {
+            dirs[dir_count][0] = -1;
+            dirs[dir_count][1] = dy;
+            ++dir_count;
+          }
+        }
+      }
+
+      for (int i = 0; i < dir_count; ++i) {
+        int32_t jp = jump(cx, cy, dirs[i][0], dirs[i][1], gx, gy);
+        if (jp == -1)
+          continue;
+
+        int32_t jx = jp % grid_size;
+        int32_t jy = jp / grid_size;
+        int32_t new_g = cur_g + octile_heuristic(cx, cy, jx, jy);
+
+        if (visited_gen[jp] != gen || new_g < g_score[jp]) {
+          visited_gen[jp] = gen;
+          g_score[jp] = new_g;
+          parent[jp] = c_idx;
+          open.push({new_g + octile_heuristic(jx, jy, gx, gy), jp});
+        }
+      }
+    }
+
+    return -1;
+  }
+
+public:
+  JumpPointSearch();
+  std::string name() const override;
+  void prepare() override;
+  void run(int iteration_id) override;
+  uint32_t checksum() override;
+};
+
+JumpPointSearch::JumpPointSearch()
+    : grid_size(static_cast<int32_t>(config_val("grid_size"))),
+      num_queries(static_cast<int32_t>(config_val("queries"))), result(0) {}
+
+std::string JumpPointSearch::name() const {
+  return "Core::Games::JumpPointSearch";
+}
+
+void JumpPointSearch::prepare() {
+  const std::size_t total = static_cast<std::size_t>(grid_size) * grid_size;
+  blocked.assign(total, 0);
+
+  uint32_t rng = 0x9E3779B9u;
+  int32_t num_blocks = (grid_size * grid_size) / 90;
+  for (int32_t b = 0; b < num_blocks; ++b) {
+    rng = rng * 1664525u + 1013904223u;
+    int32_t bx = 2 + static_cast<int32_t>((rng >> 16) % (grid_size - 10));
+    rng = rng * 1664525u + 1013904223u;
+    int32_t by = 2 + static_cast<int32_t>((rng >> 16) % (grid_size - 10));
+    int32_t bw = 2 + static_cast<int32_t>((rng >> 8) & 7u);
+    int32_t bh = 2 + static_cast<int32_t>((rng >> 12) & 7u);
+
+    for (int32_t y = by; y < std::min(grid_size - 1, by + bh); ++y) {
+      for (int32_t x = bx; x < std::min(grid_size - 1, bx + bw); ++x) {
+        blocked[static_cast<std::size_t>(y) * grid_size + x] = 1;
+      }
+    }
+  }
+}
+
+void JumpPointSearch::run(int iteration_id) {
+  const std::size_t total = static_cast<std::size_t>(grid_size) * grid_size;
+  std::vector<int32_t> g_score(total, 0);
+  std::vector<int32_t> parent(total, -1);
+  std::vector<uint32_t> visited_gen(total, 0);
+
+  uint32_t rng = static_cast<uint32_t>(iteration_id + 1) * 2246822519u;
+  uint32_t gen = 1;
+  uint32_t acc = 0;
+
+  auto pick_free = [&]() -> std::pair<int32_t, int32_t> {
+    while (true) {
+      rng = rng * 1664525u + 1013904223u;
+      int32_t x = static_cast<int32_t>((rng >> 16) % grid_size);
+      rng = rng * 1664525u + 1013904223u;
+      int32_t y = static_cast<int32_t>((rng >> 16) % grid_size);
+      if (is_walkable(x, y))
+        return {x, y};
+    }
+  };
+
+  for (int32_t q = 0; q < num_queries; ++q) {
+    auto [sx, sy] = pick_free();
+    auto [gx, gy] = pick_free();
+    int32_t dist =
+        find_path(sx, sy, gx, gy, g_score, parent, visited_gen, gen++);
+    acc ^= static_cast<uint32_t>(dist + q * 31);
+    acc = (acc << 5) | (acc >> 27);
+  }
+
+  result ^= acc;
+}
+
+uint32_t JumpPointSearch::checksum() { return result; }
+
+class FallingSand : public Benchmark {
+private:
+  enum Material : uint8_t {
+    Empty = 0,
+    Stone = 1,
+    Sand = 2,
+    Water = 3,
+    Wood = 4,
+    Fire = 5,
+    Acid = 6
+  };
+
+  struct Cell {
+    uint8_t mat;
+    uint8_t clock;
+    uint8_t life;
+    uint8_t pad;
+  };
+
+  int32_t width;
+  int32_t height;
+  int32_t ticks;
+  uint32_t result;
+  std::vector<Cell> initial_grid;
+
+  static inline uint32_t xorshift32(uint32_t &s) noexcept {
+    s ^= s << 13;
+    s ^= s >> 17;
+    s ^= s << 5;
+    return s;
+  }
+
+  static inline uint8_t density(uint8_t m) noexcept {
+    switch (m) {
+    case Empty:
+      return 0;
+    case Fire:
+      return 1;
+    case Water:
+      return 2;
+    case Acid:
+      return 3;
+    case Sand:
+      return 4;
+    default:
+      return 10;
+    }
+  }
+
+public:
+  FallingSand();
+  std::string name() const override;
+  void prepare() override;
+  void run(int iteration_id) override;
+  uint32_t checksum() override;
+};
+
+FallingSand::FallingSand()
+    : width(static_cast<int32_t>(config_val("width"))),
+      height(static_cast<int32_t>(config_val("height"))),
+      ticks(static_cast<int32_t>(config_val("ticks"))), result(0) {}
+
+std::string FallingSand::name() const { return "Core::Games::FallingSand"; }
+
+void FallingSand::prepare() {
+  const std::size_t total = static_cast<std::size_t>(width) * height;
+  initial_grid.assign(total, Cell{Empty, 0, 0, 0});
+
+  uint32_t rng = 0x85EBCA6Bu;
+  for (int32_t y = 0; y < height; ++y) {
+    for (int32_t x = 0; x < width; ++x) {
+      std::size_t idx = static_cast<std::size_t>(y) * width + x;
+      if (x == 0 || x == width - 1 || y == 0 || y == height - 1) {
+        initial_grid[idx] = Cell{Stone, 0, 0, 0};
+        continue;
+      }
+      if ((y == height / 3 && (x % 64) < 42) ||
+          (y == (2 * height) / 3 && ((x + 24) % 64) < 42)) {
+        uint8_t wall_mat = ((x / 32) & 1) ? Wood : Stone;
+        initial_grid[idx] = Cell{wall_mat, 0, 0, 0};
+        continue;
+      }
+
+      if (y < height / 4) {
+        uint32_t r = xorshift32(rng) & 31u;
+        if (r < 12) {
+          initial_grid[idx] = Cell{Sand, 0, 0, 0};
+        } else if (r < 22) {
+          initial_grid[idx] = Cell{Water, 0, 0, 0};
+        } else if (r == 22) {
+          initial_grid[idx] = Cell{Acid, 0, 20, 0};
+        } else if (r == 23) {
+          initial_grid[idx] = Cell{Fire, 0, 45, 0};
+        }
+      }
+    }
+  }
+}
+
+void FallingSand::run(int iteration_id) {
+  std::vector<Cell> grid = initial_grid;
+  const int32_t W = width;
+  const int32_t H = height;
+  uint32_t rng = static_cast<uint32_t>(iteration_id + 1) * 2654435761u;
+
+  auto swap_cells = [&](int32_t idx_a, int32_t idx_b, uint8_t clk) {
+    Cell tmp = grid[idx_a];
+    grid[idx_a] = grid[idx_b];
+    grid[idx_b] = tmp;
+    grid[idx_b].clock = clk;
+  };
+
+  for (int32_t t = 0; t < ticks; ++t) {
+    const uint8_t cur_clk = static_cast<uint8_t>((t & 1) + 1);
+    const bool left_to_right = (t & 1) == 0;
+
+    if ((t & 3) == 0) {
+      int32_t sx = 4 + static_cast<int32_t>(xorshift32(rng) % (W - 8));
+      int32_t top_idx = 2 * W + sx;
+      if (grid[top_idx].mat == Empty) {
+        uint8_t m = ((t >> 2) & 1) ? Sand : Water;
+        grid[top_idx] = Cell{m, cur_clk, 0, 0};
+      }
+    }
+
+    for (int32_t y = H - 2; y >= 1; --y) {
+      for (int32_t step = 0; step < W - 2; ++step) {
+        int32_t x = left_to_right ? (1 + step) : (W - 2 - step);
+        int32_t idx = y * W + x;
+        Cell &c = grid[idx];
+
+        if (c.mat == Empty || c.mat == Stone || c.mat == Wood ||
+            c.clock == cur_clk) {
+          continue;
+        }
+        c.clock = cur_clk;
+
+        int32_t dir = (xorshift32(rng) & 1u) ? 1 : -1;
+        int32_t down = (y + 1) * W + x;
+        int32_t down_d1 = (y + 1) * W + (x + dir);
+        int32_t down_d2 = (y + 1) * W + (x - dir);
+        int32_t side_1 = y * W + (x + dir);
+        int32_t side_2 = y * W + (x - dir);
+
+        switch (c.mat) {
+        case Sand: {
+          if (density(grid[down].mat) < density(Sand)) {
+            swap_cells(idx, down, cur_clk);
+          } else if (density(grid[down_d1].mat) < density(Sand)) {
+            swap_cells(idx, down_d1, cur_clk);
+          } else if (density(grid[down_d2].mat) < density(Sand)) {
+            swap_cells(idx, down_d2, cur_clk);
+          }
+          break;
+        }
+        case Water: {
+          if (grid[down].mat == Empty || grid[down].mat == Fire) {
+            if (grid[down].mat == Fire)
+              grid[down] = Cell{Empty, cur_clk, 0, 0};
+            swap_cells(idx, down, cur_clk);
+          } else if (grid[down_d1].mat == Empty) {
+            swap_cells(idx, down_d1, cur_clk);
+          } else if (grid[down_d2].mat == Empty) {
+            swap_cells(idx, down_d2, cur_clk);
+          } else if (grid[side_1].mat == Empty) {
+            swap_cells(idx, side_1, cur_clk);
+          } else if (grid[side_2].mat == Empty) {
+            swap_cells(idx, side_2, cur_clk);
+          }
+          break;
+        }
+        case Fire: {
+          if (c.life == 0) {
+            c = Cell{Empty, cur_clk, 0, 0};
+            break;
+          }
+          --c.life;
+          int32_t nb[4] = {down, (y - 1) * W + x, side_1, side_2};
+          for (int32_t n_idx : nb) {
+            if (grid[n_idx].mat == Wood && (xorshift32(rng) & 7u) == 0) {
+              grid[n_idx] = Cell{Fire, cur_clk, 35, 0};
+            }
+          }
+          int32_t up_d = (y - 1) * W + (x + dir);
+          if (grid[up_d].mat == Empty) {
+            swap_cells(idx, up_d, cur_clk);
+          }
+          break;
+        }
+        case Acid: {
+          if (grid[down].mat == Empty) {
+            swap_cells(idx, down, cur_clk);
+          } else if (grid[down].mat != Stone && grid[down].mat != Acid) {
+            grid[down] = Cell{Empty, cur_clk, 0, 0};
+            if (c.life <= 1) {
+              c = Cell{Empty, cur_clk, 0, 0};
+            } else {
+              --c.life;
+            }
+          } else if (grid[side_1].mat == Empty) {
+            swap_cells(idx, side_1, cur_clk);
+          } else if (grid[side_2].mat == Empty) {
+            swap_cells(idx, side_2, cur_clk);
+          }
+          break;
+        }
+        default:
+          break;
+        }
+      }
+    }
+  }
+
+  uint32_t acc = 0;
+  for (std::size_t i = 0; i < grid.size(); ++i) {
+    if (grid[i].mat != Empty) {
+      uint32_t v = (uint32_t(grid[i].mat) << 8) | grid[i].life;
+      acc ^= (v + static_cast<uint32_t>(i) * 19u);
+      acc = (acc << 5) | (acc >> 27);
+    }
+  }
+
+  result ^= acc;
+}
+
+uint32_t FallingSand::checksum() { return result; }
+
+class MarchingSquares : public Benchmark {
+private:
+  struct Point {
+    int32_t x;
+    int32_t y;
+  };
+
+  struct Segment {
+    Point a;
+    Point b;
+  };
+
+  int32_t grid_size;
+  int32_t iso_threshold;
+  uint32_t result;
+  std::vector<int32_t> density_field;
+
+  static inline int32_t interp_fixed(int32_t p0, int32_t p1, int32_t v0,
+                                     int32_t v1, int32_t iso) noexcept {
+    int32_t denom = v1 - v0;
+    if (denom == 0)
+      return p0;
+    return p0 + static_cast<int32_t>(
+                    (static_cast<int64_t>(iso - v0) * (p1 - p0)) / denom);
+  }
+
+  static inline int64_t perp_dist_sq(Point p, Point a, Point b) noexcept {
+    int64_t dx = b.x - a.x;
+    int64_t dy = b.y - a.y;
+    int64_t len_sq = dx * dx + dy * dy;
+    if (len_sq == 0) {
+      int64_t ex = p.x - a.x;
+      int64_t ey = p.y - a.y;
+      return ex * ex + ey * ey;
+    }
+    int64_t cross = static_cast<int64_t>(p.x - a.x) * dy -
+                    static_cast<int64_t>(p.y - a.y) * dx;
+    return (cross * cross) / len_sq;
+  }
+
+  static void simplify_rdp(const std::vector<Point> &pts, std::size_t first,
+                           std::size_t last, int64_t eps_sq,
+                           std::vector<Point> &out) {
+    if (last <= first + 1)
+      return;
+
+    int64_t max_d = -1;
+    std::size_t index = first;
+    for (std::size_t i = first + 1; i < last; ++i) {
+      int64_t d = perp_dist_sq(pts[i], pts[first], pts[last]);
+      if (d > max_d) {
+        max_d = d;
+        index = i;
+      }
+    }
+
+    if (max_d > eps_sq) {
+      simplify_rdp(pts, first, index, eps_sq, out);
+      out.push_back(pts[index]);
+      simplify_rdp(pts, index, last, eps_sq, out);
+    }
+  }
+
+public:
+  MarchingSquares();
+  std::string name() const override;
+  void prepare() override;
+  void run(int iteration_id) override;
+  uint32_t checksum() override;
+};
+
+MarchingSquares::MarchingSquares()
+    : grid_size(static_cast<int32_t>(config_val("grid_size"))),
+      iso_threshold(static_cast<int32_t>(config_val("threshold"))), result(0) {}
+
+std::string MarchingSquares::name() const {
+  return "Core::Games::MarchingSquares";
+}
+
+void MarchingSquares::prepare() {
+  grid_size = static_cast<int32_t>(config_val("grid_size"));
+  iso_threshold = static_cast<int32_t>(config_val("threshold"));
+  if (grid_size < 16)
+    grid_size = 16;
+
+  const int32_t W = grid_size;
+  const int32_t H = grid_size;
+  density_field.assign(static_cast<std::size_t>(W) * H, 0);
+
+  int32_t margin = (W > 80) ? 32 : 2;
+  int32_t span_w = std::max(1, W - margin * 2);
+  int32_t span_h = std::max(1, H - margin * 2);
+
+  struct Blob {
+    int32_t cx, cy, strength;
+  };
+  std::vector<Blob> blobs;
+  uint32_t rng = 0x1B873593u;
+  for (int i = 0; i < 48; ++i) {
+    rng = rng * 1664525u + 1013904223u;
+    int32_t cx = margin + static_cast<int32_t>((rng >> 16) %
+                                               static_cast<uint32_t>(span_w));
+    rng = rng * 1664525u + 1013904223u;
+    int32_t cy = margin + static_cast<int32_t>((rng >> 16) %
+                                               static_cast<uint32_t>(span_h));
+    int32_t st = 15000 + static_cast<int32_t>((rng >> 8) & 0x3FFFu);
+    blobs.push_back({cx, cy, st});
+  }
+
+  for (int32_t y = 0; y < H; ++y) {
+    for (int32_t x = 0; x < W; ++x) {
+      if (x == 0 || y == 0 || x == W - 1 || y == H - 1) {
+        density_field[static_cast<std::size_t>(y) * W + x] = 0;
+        continue;
+      }
+      int32_t val = 0;
+      for (const auto &b : blobs) {
+        int32_t dx = x - b.cx;
+        int32_t dy = y - b.cy;
+        int32_t d2 = dx * dx + dy * dy + 16;
+        if (d2 < 8192) {
+          val += (b.strength * 16) / d2;
+        }
+      }
+      density_field[static_cast<std::size_t>(y) * W + x] = val;
+    }
+  }
+}
+
+void MarchingSquares::run(int iteration_id) {
+  const int32_t W = grid_size;
+  const int32_t H = grid_size;
+  int32_t step = std::max(1, iso_threshold / 32);
+  const int32_t iso =
+      std::max(1, iso_threshold + ((iteration_id % 16) - 8) * step);
+  constexpr int32_t kScale = 256;
+
+  std::vector<Segment> segments;
+  segments.reserve(static_cast<std::size_t>(W) * 8);
+
+  for (int32_t y = 0; y < H - 1; ++y) {
+    const int32_t *row0 = &density_field[static_cast<std::size_t>(y) * W];
+    const int32_t *row1 = &density_field[static_cast<std::size_t>(y + 1) * W];
+
+    for (int32_t x = 0; x < W - 1; ++x) {
+      int32_t v0 = row0[x];
+      int32_t v1 = row0[x + 1];
+      int32_t v2 = row1[x + 1];
+      int32_t v3 = row1[x];
+      uint32_t mask = 0;
+      if (v0 >= iso)
+        mask |= 1u;
+      if (v1 >= iso)
+        mask |= 2u;
+      if (v2 >= iso)
+        mask |= 4u;
+      if (v3 >= iso)
+        mask |= 8u;
+
+      if (mask == 0 || mask == 15)
+        continue;
+
+      int32_t x0 = x * kScale;
+      int32_t x1 = (x + 1) * kScale;
+      int32_t y0 = y * kScale;
+      int32_t y1 = (y + 1) * kScale;
+
+      auto edge_top = [&]() -> Point {
+        return {interp_fixed(x0, x1, v0, v1, iso), y0};
+      };
+      auto edge_right = [&]() -> Point {
+        return {x1, interp_fixed(y0, y1, v1, v2, iso)};
+      };
+      auto edge_bottom = [&]() -> Point {
+        return {interp_fixed(x0, x1, v3, v2, iso), y1};
+      };
+      auto edge_left = [&]() -> Point {
+        return {x0, interp_fixed(y0, y1, v0, v3, iso)};
+      };
+
+      switch (mask) {
+      case 1:
+      case 14:
+        segments.push_back({edge_left(), edge_top()});
+        break;
+      case 2:
+      case 13:
+        segments.push_back({edge_top(), edge_right()});
+        break;
+      case 3:
+      case 12:
+        segments.push_back({edge_left(), edge_right()});
+        break;
+      case 4:
+      case 11:
+        segments.push_back({edge_right(), edge_bottom()});
+        break;
+      case 5: {
+        int32_t center = (v0 + v1 + v2 + v3) >> 2;
+        if (center >= iso) {
+          segments.push_back({edge_left(), edge_bottom()});
+          segments.push_back({edge_top(), edge_right()});
+        } else {
+          segments.push_back({edge_left(), edge_top()});
+          segments.push_back({edge_right(), edge_bottom()});
+        }
+        break;
+      }
+      case 6:
+      case 9:
+        segments.push_back({edge_top(), edge_bottom()});
+        break;
+      case 7:
+      case 8:
+        segments.push_back({edge_left(), edge_bottom()});
+        break;
+      case 10: {
+        int32_t center = (v0 + v1 + v2 + v3) >> 2;
+        if (center >= iso) {
+          segments.push_back({edge_left(), edge_top()});
+          segments.push_back({edge_right(), edge_bottom()});
+        } else {
+          segments.push_back({edge_left(), edge_bottom()});
+          segments.push_back({edge_top(), edge_right()});
+        }
+        break;
+      }
+      default:
+        break;
+      }
+    }
+  }
+
+  uint32_t acc = static_cast<uint32_t>(segments.size()) * 2654435761u;
+  std::vector<Point> poly;
+  std::vector<Point> simplified;
+  poly.reserve(128);
+  simplified.reserve(64);
+
+  for (std::size_t i = 0; i < segments.size(); i += 64) {
+    poly.clear();
+    simplified.clear();
+    std::size_t end = std::min(segments.size(), i + 64);
+    for (std::size_t j = i; j < end; ++j) {
+      poly.push_back(segments[j].a);
+    }
+    if (poly.size() >= 3) {
+      simplified.push_back(poly.front());
+      simplify_rdp(poly, 0, poly.size() - 1, 128 * 128, simplified);
+      simplified.push_back(poly.back());
+      for (const auto &p : simplified) {
+        acc ^= static_cast<uint32_t>(p.x * 31 + p.y * 17);
+        acc = (acc << 5) | (acc >> 27);
+      }
+    }
+  }
+
+  result ^= acc;
+}
+
+uint32_t MarchingSquares::checksum() { return result; }
+
+namespace ZeroCostDetail {
+
+template <typename Tag> struct StrongInt {
+  int64_t val;
+  constexpr explicit StrongInt(int64_t v = 0) noexcept : val(v) {}
+  constexpr StrongInt operator+(StrongInt o) const noexcept {
+    return StrongInt{val + o.val};
+  }
+  constexpr StrongInt operator-(StrongInt o) const noexcept {
+    return StrongInt{val - o.val};
+  }
+  constexpr bool operator<(StrongInt o) const noexcept { return val < o.val; }
+  constexpr bool operator>(StrongInt o) const noexcept { return val > o.val; }
+};
+
+struct PriceTag {};
+struct QtyTag {};
+struct MoneyTag {};
+struct FeeTag {};
+
+using Price = StrongInt<PriceTag>;
+using Qty = StrongInt<QtyTag>;
+using Money = StrongInt<MoneyTag>;
+using FeeBps = StrongInt<FeeTag>;
+
+template <typename Derived> struct PricingEngineBase {
+  constexpr std::optional<Money> execute(Price p, Qty q,
+                                         FeeBps fee) const noexcept {
+    auto gross = static_cast<const Derived *>(this)->calc_gross(p, q);
+    if (!gross)
+      return std::nullopt;
+    auto discount =
+        static_cast<const Derived *>(this)->calc_discount(*gross, q);
+    auto taxable = *gross - discount;
+    auto fee_amt = static_cast<const Derived *>(this)->calc_fee(taxable, fee);
+    if (!fee_amt)
+      return std::nullopt;
+    return taxable - *fee_amt;
+  }
+};
+
+struct StandardPricingPolicy : PricingEngineBase<StandardPricingPolicy> {
+  constexpr std::optional<Money> calc_gross(Price p, Qty q) const noexcept {
+    if (p.val <= 0 || q.val <= 0)
+      return std::nullopt;
+    return Money{(p.val * q.val) >> 4};
+  }
+
+  constexpr Money calc_discount(Money gross, Qty q) const noexcept {
+    return (q.val > 128) ? Money{gross.val >> 5} : Money{0};
+  }
+
+  constexpr std::optional<Money> calc_fee(Money net,
+                                          FeeBps fee) const noexcept {
+    if (fee.val < 0)
+      return std::nullopt;
+    return Money{(net.val * fee.val) >> 10};
+  }
+};
+
+template <typename F> constexpr auto compose(F &&f) {
+  return std::forward<F>(f);
+}
+
+template <typename F, typename... Fs>
+constexpr auto compose(F &&f, Fs &&...fs) {
+  auto tail = compose(std::forward<Fs>(fs)...);
+  return [f = std::forward<F>(f), tail = std::move(tail)](auto &&x) {
+    return tail(f(std::forward<decltype(x)>(x)));
+  };
+}
+
+template <typename T> class ConstSpan {
+  const T *ptr_;
+  std::size_t size_;
+
+public:
+  constexpr ConstSpan(const T *p, std::size_t s) noexcept : ptr_(p), size_(s) {}
+  constexpr const T *begin() const noexcept { return ptr_; }
+  constexpr const T *end() const noexcept { return ptr_ + size_; }
+  constexpr std::size_t size() const noexcept { return size_; }
+};
+
+struct RawTick {
+  int64_t price;
+  int64_t qty;
+  int64_t fee_bps;
+};
+
+} // namespace ZeroCostDetail
+class RawBaseline : public Benchmark {
+private:
+  int64_t n;
+  uint32_t result;
+  std::vector<ZeroCostDetail::RawTick> ticks;
+
+public:
+  RawBaseline();
+  std::string name() const override;
+  void prepare() override;
+  void run(int iteration_id) override;
+  uint32_t checksum() override;
+};
+
+RawBaseline::RawBaseline()
+    : n(static_cast<int64_t>(config_val("amount"))), result(0) {}
+
+std::string RawBaseline::name() const {
+  return "Core::Abstractions::RawBaseline";
+}
+
+void RawBaseline::prepare() {
+  ticks.resize(static_cast<std::size_t>(n));
+  uint64_t rng = 0x9E3779B97F4A7C15ULL;
+  for (int64_t i = 0; i < n; ++i) {
+    rng ^= rng << 13;
+    rng ^= rng >> 7;
+    rng ^= rng << 17;
+    int64_t p = static_cast<int64_t>((rng & 0xFFFFu) + 10);
+    int64_t q = static_cast<int64_t>(((rng >> 16) & 0x1FFu) + 1);
+    int64_t f = static_cast<int64_t>(((rng >> 32) & 0x3Fu) + 1);
+    ticks[static_cast<std::size_t>(i)] = {p, q, f};
+  }
+}
+
+void RawBaseline::run(int iteration_id) {
+  const int64_t salt = (iteration_id & 31) + 1;
+  uint64_t acc = 0;
+
+  for (std::size_t i = 0; i < ticks.size(); ++i) {
+    int64_t p = ticks[i].price + salt;
+    int64_t q = ticks[i].qty;
+    int64_t f = ticks[i].fee_bps;
+
+    if (p > 0 && q > 0 && f >= 0) {
+      int64_t gross = (p * q) >> 4;
+      int64_t disc = (q > 128) ? (gross >> 5) : 0;
+      int64_t taxable = gross - disc;
+      int64_t fee_amt = (taxable * f) >> 10;
+      int64_t net = taxable - fee_amt;
+
+      uint64_t h =
+          static_cast<uint64_t>(net) ^ (static_cast<uint64_t>(gross) << 3);
+      acc ^= h;
+      acc = (acc << 7) | (acc >> 57);
+    }
+  }
+
+  uint32_t step_hash = static_cast<uint32_t>(acc ^ (acc >> 32));
+  result = (result * 16777619u) ^ step_hash ^
+           static_cast<uint32_t>(iteration_id + 1);
+}
+
+uint32_t RawBaseline::checksum() { return result; }
+
+class ZeroCostLayers : public Benchmark {
+private:
+  int64_t n;
+  uint32_t result;
+  std::vector<ZeroCostDetail::RawTick> ticks;
+
+public:
+  ZeroCostLayers();
+  std::string name() const override;
+  void prepare() override;
+  void run(int iteration_id) override;
+  uint32_t checksum() override;
+};
+
+ZeroCostLayers::ZeroCostLayers()
+    : n(static_cast<int64_t>(config_val("amount"))), result(0) {}
+
+std::string ZeroCostLayers::name() const {
+  return "Core::Abstractions::ZeroCostLayers";
+}
+
+void ZeroCostLayers::prepare() {
+  ticks.resize(static_cast<std::size_t>(n));
+  uint64_t rng = 0x9E3779B97F4A7C15ULL;
+  for (int64_t i = 0; i < n; ++i) {
+    rng ^= rng << 13;
+    rng ^= rng >> 7;
+    rng ^= rng << 17;
+    int64_t p = static_cast<int64_t>((rng & 0xFFFFu) + 10);
+    int64_t q = static_cast<int64_t>(((rng >> 16) & 0x1FFu) + 1);
+    int64_t f = static_cast<int64_t>(((rng >> 32) & 0x3Fu) + 1);
+    ticks[static_cast<std::size_t>(i)] = {p, q, f};
+  }
+}
+
+void ZeroCostLayers::run(int iteration_id) {
+  using namespace ZeroCostDetail;
+  const Price salt{(iteration_id & 31) + 1};
+  constexpr StandardPricingPolicy engine{};
+
+  auto pipeline = compose(
+      [salt](const RawTick &raw) noexcept {
+        return std::make_tuple(Price{raw.price} + salt, Qty{raw.qty},
+                               FeeBps{raw.fee_bps});
+      },
+      [&engine](auto &&params) noexcept {
+        auto [p, q, f] = params;
+        auto gross = engine.calc_gross(p, q);
+        auto net = engine.execute(p, q, f);
+        return std::make_tuple(gross, net);
+      },
+      [](auto &&res_pair) noexcept -> std::optional<uint64_t> {
+        auto [gross, net] = res_pair;
+        if (!gross || !net)
+          return std::nullopt;
+        return static_cast<uint64_t>(net->val) ^
+               (static_cast<uint64_t>(gross->val) << 3);
+      });
+
+  ConstSpan<RawTick> span(ticks.data(), ticks.size());
+  uint64_t acc = 0;
+
+  for (const auto &tick : span) {
+    if (auto hashed = pipeline(tick)) {
+      acc ^= *hashed;
+      acc = (acc << 7) | (acc >> 57);
+    }
+  }
+
+  uint32_t step_hash = static_cast<uint32_t>(acc ^ (acc >> 32));
+  result = (result * 16777619u) ^ step_hash ^
+           static_cast<uint32_t>(iteration_id + 1);
+}
+
+uint32_t ZeroCostLayers::checksum() { return result; }
+
+namespace DiamondDetail {
+
+struct ComponentBase {
+  uint32_t entity_id;
+  uint32_t state_acc;
+
+  explicit ComponentBase(uint32_t id) noexcept
+      : entity_id(id), state_acc(id * 2654435761u) {}
+  virtual ~ComponentBase() = default;
+
+  virtual uint32_t base_signature() const noexcept {
+    return entity_id ^ state_acc;
+  }
+};
+
+struct ITickable : virtual public ComponentBase {
+  uint32_t tick_weight;
+  explicit ITickable(uint32_t w) noexcept : ComponentBase(0), tick_weight(w) {}
+  virtual uint32_t on_tick(uint32_t dt) noexcept = 0;
+};
+
+struct IInspectable : virtual public ComponentBase {
+  uint32_t audit_mask;
+  explicit IInspectable(uint32_t m) noexcept
+      : ComponentBase(0), audit_mask(m) {}
+  virtual uint32_t inspect(uint32_t salt) const noexcept = 0;
+};
+
+struct ISerializable {
+  virtual ~ISerializable() = default;
+  virtual uint32_t pack_state() const noexcept = 0;
+};
+
+struct PhysicsNode final : public ITickable,
+                           public IInspectable,
+                           public ISerializable {
+  uint32_t velocity;
+  uint32_t mass;
+
+  PhysicsNode(uint32_t id, uint32_t v, uint32_t m) noexcept
+      : ComponentBase(id), ITickable(v + 3u), IInspectable(m ^ 0x55AAu),
+        velocity(v), mass(m) {}
+
+  uint32_t on_tick(uint32_t dt) noexcept override {
+    velocity = (velocity + dt * tick_weight) ^ (mass >> 1);
+    state_acc += velocity;
+    return state_acc;
+  }
+
+  uint32_t inspect(uint32_t salt) const noexcept override {
+    return (state_acc ^ audit_mask ^ salt) + mass;
+  }
+
+  uint32_t pack_state() const noexcept override {
+    return (entity_id << 8) ^ velocity ^ state_acc;
+  }
+};
+
+struct AiSensorNode final : public ISerializable,
+                            public IInspectable,
+                            public ITickable {
+  uint32_t alert_level;
+  uint32_t range;
+
+  AiSensorNode(uint32_t id, uint32_t lvl, uint32_t r) noexcept
+      : ComponentBase(id), IInspectable(r * 7u), ITickable(lvl + 5u),
+        alert_level(lvl), range(r) {}
+
+  uint32_t on_tick(uint32_t dt) noexcept override {
+    alert_level = ((alert_level << 3) | (alert_level >> 29)) ^ (dt + range);
+    state_acc ^= alert_level + tick_weight;
+    return state_acc;
+  }
+
+  uint32_t inspect(uint32_t salt) const noexcept override {
+    return (alert_level * 31u) ^ (state_acc + audit_mask + salt);
+  }
+
+  uint32_t pack_state() const noexcept override {
+    return (range << 16) ^ (alert_level * 131u) ^ state_acc;
+  }
+};
+
+struct NetworkSyncNode final : public IInspectable,
+                               public ISerializable,
+                               public ITickable {
+  uint32_t seq;
+  uint32_t ack;
+
+  NetworkSyncNode(uint32_t id, uint32_t sync_seed) noexcept
+      : ComponentBase(id), IInspectable(sync_seed * 13u),
+        ITickable((sync_seed & 0xFFu) + 3u), seq(sync_seed),
+        ack(sync_seed ^ 0x5A5A5A5Au) {}
+
+  uint32_t on_tick(uint32_t dt) noexcept override {
+    seq += dt + 1u;
+    ack = ((ack << 5) | (ack >> 27)) ^ seq;
+    state_acc ^= ((seq << 5) | (seq >> 27)) ^ ack;
+    return state_acc;
+  }
+
+  uint32_t inspect(uint32_t salt) const noexcept override {
+    return (seq ^ ack ^ salt) + audit_mask;
+  }
+
+  uint32_t pack_state() const noexcept override {
+    return (seq * 17u) ^ (ack * 31u) ^ state_acc;
+  }
+};
+
+} // namespace DiamondDetail
+class DiamondDispatch : public Benchmark {
+private:
+  int64_t n;
+  uint32_t result;
+  std::vector<std::unique_ptr<DiamondDetail::ComponentBase>> nodes;
+  std::vector<DiamondDetail::ITickable *> tick_list;
+  std::vector<DiamondDetail::ISerializable *> ser_list;
+
+public:
+  DiamondDispatch();
+  std::string name() const override;
+  void prepare() override;
+  void run(int iteration_id) override;
+  uint32_t checksum() override;
+};
+
+DiamondDispatch::DiamondDispatch()
+    : n(static_cast<int64_t>(config_val("amount"))), result(0) {}
+
+std::string DiamondDispatch::name() const {
+  return "Core::OOP::DiamondDispatch";
+}
+
+void DiamondDispatch::prepare() {
+  using namespace DiamondDetail;
+  nodes.clear();
+  tick_list.clear();
+  ser_list.clear();
+
+  nodes.reserve(static_cast<std::size_t>(n));
+  tick_list.reserve(static_cast<std::size_t>(n));
+
+  uint32_t rng = 0x12345678u;
+  for (int64_t i = 0; i < n; ++i) {
+    rng = rng * 1664525u + 1013904223u;
+    uint32_t id = static_cast<uint32_t>(i + 1);
+    uint32_t a = (rng >> 8) & 0xFFFFu;
+    uint32_t b = (rng >> 16) & 0xFFFFu;
+
+    switch (i % 3) {
+    case 0: {
+      auto ptr = std::make_unique<PhysicsNode>(id, a, b);
+      tick_list.push_back(ptr.get());
+      ser_list.push_back(ptr.get());
+      nodes.push_back(std::move(ptr));
+      break;
+    }
+    case 1: {
+      auto ptr = std::make_unique<AiSensorNode>(id, a, b);
+      tick_list.push_back(ptr.get());
+      ser_list.push_back(ptr.get());
+      nodes.push_back(std::move(ptr));
+      break;
+    }
+    default: {
+      auto ptr = std::make_unique<NetworkSyncNode>(id, a ^ b);
+      tick_list.push_back(ptr.get());
+      nodes.push_back(std::move(ptr));
+      break;
+    }
+    }
+  }
+}
+
+void DiamondDispatch::run(int iteration_id) {
+  using namespace DiamondDetail;
+  const uint32_t dt = static_cast<uint32_t>((iteration_id & 7) + 1);
+  uint32_t acc = static_cast<uint32_t>(iteration_id) * 2654435761u;
+
+  for (std::size_t i = 0; i < tick_list.size(); ++i) {
+    ITickable *t_ptr = tick_list[i];
+    acc ^= t_ptr->on_tick(dt);
+
+    if ((i & 3u) == 0) {
+      if (auto *insp = dynamic_cast<IInspectable *>(t_ptr)) {
+        acc += insp->inspect(dt);
+      }
+      if (auto *phys = dynamic_cast<PhysicsNode *>(t_ptr)) {
+        acc ^= phys->mass;
+      }
+    }
+    acc = (acc << 3) | (acc >> 29);
+  }
+
+  for (std::size_t i = 0; i < ser_list.size(); ++i) {
+    acc += ser_list[i]->pack_state();
+  }
+
+  result ^= acc;
+}
+
+uint32_t DiamondDispatch::checksum() { return result; }
+
+class AliasRestrictKernel : public Benchmark {
+private:
+  int64_t n;
+  int32_t passes;
+  uint32_t result;
+
+  std::vector<uint32_t> buf_a;
+  std::vector<uint32_t> buf_b;
+  std::vector<uint32_t> buf_c;
+  std::vector<uint32_t> buf_dst;
+
+  static void kernel_no_restrict(uint32_t *dst, const uint32_t *a,
+                                 const uint32_t *b, const uint32_t *c,
+                                 std::size_t count, uint32_t salt) noexcept {
+    for (std::size_t i = 0; i < count; ++i) {
+      uint32_t va = a[i] ^ salt;
+      uint32_t vb = b[i] + (va >> 3);
+      uint32_t vc = c[i] * 3u + 1u;
+      uint32_t mix = (va + vb) ^ vc;
+      mix = (mix << 5) | (mix >> 27);
+      dst[i] = mix + (va ^ vb);
+    }
+  }
+
+  static void byte_alias_pass(uint32_t *data, const uint8_t *byte_view,
+                              std::size_t count, uint32_t salt) noexcept {
+    for (std::size_t i = 0; i < count; ++i) {
+      uint32_t b0 = byte_view[i * 4 + 0];
+      uint32_t b1 = byte_view[i * 4 + 1];
+      uint32_t b2 = byte_view[i * 4 + 2];
+      uint32_t b3 = byte_view[i * 4 + 3];
+      uint32_t folded = (b0 << 24) | (b1 << 16) | (b2 << 8) | b3;
+      data[i] = (data[i] ^ folded) + salt;
+    }
+  }
+
+public:
+  AliasRestrictKernel();
+  std::string name() const override;
+  void prepare() override;
+  void run(int iteration_id) override;
+  uint32_t checksum() override;
+};
+
+AliasRestrictKernel::AliasRestrictKernel()
+    : n(static_cast<int64_t>(config_val("amount"))),
+      passes(static_cast<int32_t>(config_val("passes"))), result(0) {}
+
+std::string AliasRestrictKernel::name() const {
+  return "Core::Memory::AliasRestrictKernel";
+}
+
+void AliasRestrictKernel::prepare() {
+  const std::size_t sz = static_cast<std::size_t>(n);
+  buf_a.resize(sz);
+  buf_b.resize(sz);
+  buf_c.resize(sz);
+  buf_dst.resize(sz);
+
+  uint32_t rng = 0x9E3779B9u;
+  for (std::size_t i = 0; i < sz; ++i) {
+    rng = rng * 1664525u + 1013904223u;
+    buf_a[i] = rng;
+    rng = rng * 1664525u + 1013904223u;
+    buf_b[i] = rng;
+    rng = rng * 1664525u + 1013904223u;
+    buf_c[i] = rng;
+    buf_dst[i] = 0;
+  }
+}
+
+void AliasRestrictKernel::run(int iteration_id) {
+  const std::size_t sz = static_cast<std::size_t>(n);
+  if (sz < 8)
+    return;
+
+  uint32_t salt = static_cast<uint32_t>(iteration_id + 1) * 2654435761u;
+
+  for (int32_t p = 0; p < passes; ++p) {
+    salt = (salt << 3) | (salt >> 29);
+
+    kernel_no_restrict(buf_dst.data(), buf_a.data(), buf_b.data(), buf_c.data(),
+                       sz, salt);
+
+    kernel_no_restrict(buf_dst.data() + 1, buf_dst.data(), buf_b.data(),
+                       buf_c.data(), sz - 1, salt ^ 0x55AA55AAu);
+
+    const uint8_t *raw_bytes =
+        reinterpret_cast<const uint8_t *>(buf_dst.data());
+    byte_alias_pass(buf_dst.data(), raw_bytes, sz, salt + 17u);
+  }
+
+  uint32_t acc = 0;
+  for (std::size_t i = 0; i < sz; i += 7) {
+    acc ^= buf_dst[i] + static_cast<uint32_t>(i) * 13u;
+    acc = (acc << 5) | (acc >> 27);
+  }
+
+  result ^= acc;
+}
+
+uint32_t AliasRestrictKernel::checksum() { return result; }
+
+#if defined(__GNUC__) || defined(__clang__)
+#define BENCH_NOINLINE __attribute__((noinline))
+#define BENCH_LIKELY(x) __builtin_expect(!!(x), 1)
+#else
+#define BENCH_NOINLINE
+#define BENCH_LIKELY(x) (x)
+#endif
+
+namespace ExpectedDetail {
+
+struct ErrorInfo {
+  uint32_t code;
+  int32_t depth;
+};
+
+template <typename T, typename E> struct Result {
+  union {
+    T val_;
+    E err_;
+  };
+  bool ok_;
+
+  static constexpr Result ok(T v) noexcept {
+    Result r;
+    r.val_ = std::move(v);
+    r.ok_ = true;
+    return r;
+  }
+
+  static constexpr Result err(E e) noexcept {
+    Result r;
+    r.err_ = std::move(e);
+    r.ok_ = false;
+    return r;
+  }
+
+  constexpr bool has_value() const noexcept { return ok_; }
+  constexpr const T &value() const noexcept { return val_; }
+  constexpr const E &error() const noexcept { return err_; }
+};
+
+struct ScopeGuard {
+  uint32_t &state;
+  uint32_t token;
+  bool active;
+
+  ScopeGuard(uint32_t &s, uint32_t t) noexcept
+      : state(s), token(t), active(true) {
+    state ^= token;
+  }
+
+  ~ScopeGuard() noexcept {
+    if (active) {
+      state = ((state << 3) | (state >> 29)) + token;
+    }
+  }
+
+  void dismiss() noexcept { active = false; }
+};
+
+using StepResult = Result<uint32_t, ErrorInfo>;
+
+} // namespace ExpectedDetail
+class ExpectedResultChain : public Benchmark {
+private:
+  int64_t n;
+  uint32_t result;
+
+  BENCH_NOINLINE static ExpectedDetail::StepResult
+  level_6(uint32_t x, uint32_t &guard_acc) noexcept {
+    using namespace ExpectedDetail;
+    ScopeGuard g(guard_acc, x ^ 0x9E3779B9u);
+    if (!BENCH_LIKELY((x & 0x7Fu) != 0x55u)) {
+      return StepResult::err(ErrorInfo{x * 3u + 1u, 6});
+    }
+    uint32_t v = (x ^ 0xA5A5A5A5u) + 17u;
+    g.dismiss();
+    return StepResult::ok(v);
+  }
+
+  BENCH_NOINLINE static ExpectedDetail::StepResult
+  level_5(uint32_t x, uint32_t &guard_acc) noexcept {
+    using namespace ExpectedDetail;
+    ScopeGuard g(guard_acc, x + 0x85EBCA6Bu);
+    auto r = level_6(x + 1u, guard_acc);
+    if (!BENCH_LIKELY(r.has_value()))
+      return StepResult::err(r.error());
+    return StepResult::ok((r.value() << 1) ^ 0x11111111u);
+  }
+
+  BENCH_NOINLINE static ExpectedDetail::StepResult
+  level_4(uint32_t x, uint32_t &guard_acc) noexcept {
+    using namespace ExpectedDetail;
+    ScopeGuard g(guard_acc, x ^ 0xC2B2AE35u);
+    auto r = level_5(x ^ 0x33u, guard_acc);
+    if (!BENCH_LIKELY(r.has_value()))
+      return StepResult::err(r.error());
+    return StepResult::ok(r.value() + 31u);
+  }
+
+  BENCH_NOINLINE static ExpectedDetail::StepResult
+  level_3(uint32_t x, uint32_t &guard_acc) noexcept {
+    using namespace ExpectedDetail;
+    ScopeGuard g(guard_acc, x + 0x27D4EB2Fu);
+    auto r = level_4(x + 7u, guard_acc);
+    if (!BENCH_LIKELY(r.has_value()))
+      return StepResult::err(r.error());
+    return StepResult::ok((r.value() >> 1) ^ x);
+  }
+
+  BENCH_NOINLINE static ExpectedDetail::StepResult
+  level_2(uint32_t x, uint32_t &guard_acc) noexcept {
+    using namespace ExpectedDetail;
+    ScopeGuard g(guard_acc, x ^ 0x165667B1u);
+    auto r = level_3(x * 3u, guard_acc);
+    if (!BENCH_LIKELY(r.has_value()))
+      return StepResult::err(r.error());
+    return StepResult::ok(r.value() + 13u);
+  }
+
+  BENCH_NOINLINE static ExpectedDetail::StepResult
+  level_1(uint32_t x, uint32_t &guard_acc) noexcept {
+    using namespace ExpectedDetail;
+    ScopeGuard g(guard_acc, x + 0x9E3779B1u);
+    auto r = level_2(x ^ 0x77u, guard_acc);
+    if (!BENCH_LIKELY(r.has_value()))
+      return StepResult::err(r.error());
+    return StepResult::ok(r.value());
+  }
+
+public:
+  ExpectedResultChain();
+  std::string name() const override;
+  void prepare() override;
+  void run(int iteration_id) override;
+  uint32_t checksum() override;
+};
+
+ExpectedResultChain::ExpectedResultChain()
+    : n(static_cast<int64_t>(config_val("amount"))), result(0) {}
+
+std::string ExpectedResultChain::name() const {
+  return "Core::Errors::ExpectedResultChain";
+}
+
+void ExpectedResultChain::prepare() {}
+
+void ExpectedResultChain::run(int iteration_id) {
+  uint32_t ok_acc = static_cast<uint32_t>(iteration_id) + 1u;
+  uint32_t err_acc = 0;
+  uint32_t guard_acc = 0x12345678u;
+
+  for (int64_t i = 0; i < n; ++i) {
+    uint32_t input =
+        static_cast<uint32_t>(i) ^ (static_cast<uint32_t>(iteration_id) * 131u);
+    auto res = level_1(input, guard_acc);
+    if (BENCH_LIKELY(res.has_value())) {
+      ok_acc += res.value();
+    } else {
+      err_acc ^= (res.error().code + static_cast<uint32_t>(res.error().depth));
+      err_acc = (err_acc << 5) | (err_acc >> 27);
+    }
+  }
+
+  result ^= ok_acc;
+  result = (result << 7) | (result >> 25);
+  result ^= err_acc;
+  result = (result << 5) | (result >> 27);
+  result ^= guard_acc;
+}
+
+uint32_t ExpectedResultChain::checksum() { return result; }
+
+class VoxelMeshGreedy : public Benchmark {
+private:
+  uint32_t result;
+  uint32_t chunks;
+  std::vector<uint8_t> voxels;
+  std::vector<int16_t> mask;
+  std::vector<uint32_t> quads;
+
+public:
+  VoxelMeshGreedy();
+
+  std::string name() const override;
+  void prepare() override;
+  void run(int iteration_id) override;
+  uint32_t checksum() override;
+
+private:
+  void generate_chunk(uint32_t seed);
+  uint32_t build_greedy_mesh();
+};
+
+VoxelMeshGreedy::VoxelMeshGreedy() : result(0), chunks(0) {}
+
+std::string VoxelMeshGreedy::name() const {
+  return "Core::Games::VoxelMeshGreedy";
+}
+
+void VoxelMeshGreedy::prepare() {
+  chunks = static_cast<uint32_t>(config_val("chunks"));
+  if (chunks == 0u)
+    chunks = 64u;
+
+  constexpr uint32_t CS = 32u;
+  voxels.assign(CS * CS * CS, 0);
+  mask.assign(CS * CS, 0);
+  quads.reserve(CS * CS * CS);
+}
+
+void VoxelMeshGreedy::generate_chunk(uint32_t seed) {
+  constexpr uint32_t CS = 32u;
+  for (uint32_t y = 0; y < CS; y++) {
+    for (uint32_t z = 0; z < CS; z++) {
+      for (uint32_t x = 0; x < CS; x++) {
+        uint32_t h = ((x * 73856093u) ^ (z * 19349663u) ^ seed) & 31u;
+        uint32_t idx = (y * CS + z) * CS + x;
+        if (y < h) {
+          voxels[idx] = static_cast<uint8_t>((y < h / 2u) ? 1u : 2u);
+        } else if (y == h && ((x + z + seed) & 3u) == 0u) {
+          voxels[idx] = 3u;
+        } else {
+          voxels[idx] = 0u;
+        }
+      }
+    }
+  }
+}
+
+uint32_t VoxelMeshGreedy::build_greedy_mesh() {
+  constexpr int CS = 32;
+  quads.clear();
+
+  auto get_voxel = [&](int x, int y, int z) -> uint8_t {
+    if (x < 0 || x >= CS || y < 0 || y >= CS || z < 0 || z >= CS)
+      return 0;
+    return voxels[(y * CS + z) * CS + x];
+  };
+
+  for (int d = 0; d < 3; d++) {
+    int u = (d + 1) % 3;
+    int v = (d + 2) % 3;
+    int x[3] = {0, 0, 0};
+    int q[3] = {0, 0, 0};
+    q[d] = 1;
+
+    for (x[d] = -1; x[d] < CS;) {
+      int n = 0;
+      for (x[v] = 0; x[v] < CS; x[v]++) {
+        for (x[u] = 0; x[u] < CS; x[u]++) {
+          uint8_t a = get_voxel(x[0], x[1], x[2]);
+          uint8_t b = get_voxel(x[0] + q[0], x[1] + q[1], x[2] + q[2]);
+          if ((a != 0) == (b != 0)) {
+            mask[n++] = 0;
+          } else if (a != 0) {
+            mask[n++] = static_cast<int16_t>(a);
+          } else {
+            mask[n++] = static_cast<int16_t>(-static_cast<int>(b));
+          }
+        }
+      }
+
+      x[d]++;
+      n = 0;
+
+      for (int j = 0; j < CS; j++) {
+        for (int i = 0; i < CS;) {
+          int16_t c = mask[n];
+          if (c != 0) {
+            int w = 1;
+            while (i + w < CS && mask[n + w] == c) {
+              w++;
+            }
+
+            int h = 1;
+            bool done = false;
+            while (j + h < CS) {
+              for (int k = 0; k < w; k++) {
+                if (mask[n + k + h * CS] != c) {
+                  done = true;
+                  break;
+                }
+              }
+              if (done)
+                break;
+              h++;
+            }
+
+            uint32_t packed = static_cast<uint32_t>(i & 31) |
+                              (static_cast<uint32_t>(j & 31) << 5) |
+                              (static_cast<uint32_t>(x[d] & 63) << 10) |
+                              (static_cast<uint32_t>(w & 31) << 16) |
+                              (static_cast<uint32_t>(h & 31) << 21) |
+                              (static_cast<uint32_t>(std::abs(c) & 15) << 26);
+            quads.push_back(packed);
+
+            for (int l = 0; l < h; l++) {
+              for (int k = 0; k < w; k++) {
+                mask[n + k + l * CS] = 0;
+              }
+            }
+            i += w;
+            n += w;
+          } else {
+            i++;
+            n++;
+          }
+        }
+      }
+    }
+  }
+
+  uint32_t hash = static_cast<uint32_t>(quads.size());
+  for (uint32_t qval : quads) {
+    hash = (hash * 16777619u) ^ qval;
+  }
+  return hash;
+}
+
+void VoxelMeshGreedy::run(int iteration_id) {
+  (void)iteration_id;
+  uint32_t acc = 0;
+  for (uint32_t c = 0; c < chunks; c++) {
+    uint32_t seed = static_cast<uint32_t>(Helper::next_int(1000000));
+    generate_chunk(seed);
+    acc ^= build_greedy_mesh();
+  }
+  result += acc;
+}
+
+uint32_t VoxelMeshGreedy::checksum() { return result; }
+
+class RtsLockstepSim : public Benchmark {
+private:
+  struct Unit {
+    int32_t x, y;
+    int32_t vx, vy;
+    int16_t hp;
+    uint8_t team;
+    uint8_t cooldown;
+  };
+
+  uint32_t result;
+  uint32_t num_units;
+  uint32_t ticks;
+  std::vector<Unit> units;
+  std::vector<int32_t> cell_head;
+  std::vector<int32_t> unit_next;
+
+  static constexpr int32_t MAP_SIZE = 4096;
+  static constexpr int32_t CELL_SHIFT = 6;
+  static constexpr int32_t GRID_DIM = MAP_SIZE >> CELL_SHIFT;
+
+public:
+  RtsLockstepSim();
+
+  std::string name() const override;
+  void prepare() override;
+  void run(int iteration_id) override;
+  uint32_t checksum() override;
+};
+
+RtsLockstepSim::RtsLockstepSim() : result(0), num_units(0), ticks(0) {}
+
+std::string RtsLockstepSim::name() const {
+  return "Core::Games::RtsLockstepSim";
+}
+
+void RtsLockstepSim::prepare() {
+  num_units = static_cast<uint32_t>(config_val("units"));
+  ticks = static_cast<uint32_t>(config_val("ticks"));
+  if (num_units == 0u)
+    num_units = 2000u;
+  if (ticks == 0u)
+    ticks = 120u;
+
+  units.resize(num_units);
+  cell_head.assign(GRID_DIM * GRID_DIM, -1);
+  unit_next.assign(num_units, -1);
+}
+
+void RtsLockstepSim::run(int iteration_id) {
+  (void)iteration_id;
+
+  for (uint32_t i = 0; i < num_units; i++) {
+    uint8_t team = static_cast<uint8_t>(i & 1u);
+    int32_t bx = (team == 0u) ? 400 : (MAP_SIZE - 400);
+    units[i].x = bx + Helper::next_int(600) - 300;
+    units[i].y = Helper::next_int(MAP_SIZE);
+    units[i].vx = 0;
+    units[i].vy = 0;
+    units[i].hp = 100;
+    units[i].team = team;
+    units[i].cooldown = static_cast<uint8_t>(i & 7u);
+  }
+
+  for (uint32_t t = 0; t < ticks; t++) {
+    std::fill(cell_head.begin(), cell_head.end(), -1);
+
+    for (uint32_t i = 0; i < num_units; i++) {
+      if (units[i].hp <= 0)
+        continue;
+      int32_t cx = std::clamp(units[i].x >> CELL_SHIFT, 0, GRID_DIM - 1);
+      int32_t cy = std::clamp(units[i].y >> CELL_SHIFT, 0, GRID_DIM - 1);
+      int32_t cidx = cy * GRID_DIM + cx;
+      unit_next[i] = cell_head[cidx];
+      cell_head[cidx] = static_cast<int32_t>(i);
+    }
+
+    for (uint32_t i = 0; i < num_units; i++) {
+      Unit &u = units[i];
+      if (u.hp <= 0)
+        continue;
+
+      int32_t cx = std::clamp(u.x >> CELL_SHIFT, 0, GRID_DIM - 1);
+      int32_t cy = std::clamp(u.y >> CELL_SHIFT, 0, GRID_DIM - 1);
+
+      int32_t best_enemy = -1;
+      int32_t best_dist2 = 128 * 128;
+      int32_t sep_x = 0, sep_y = 0;
+
+      for (int32_t dy = -1; dy <= 1; dy++) {
+        int32_t ny = cy + dy;
+        if (ny < 0 || ny >= GRID_DIM)
+          continue;
+        for (int32_t dx = -1; dx <= 1; dx++) {
+          int32_t nx = cx + dx;
+          if (nx < 0 || nx >= GRID_DIM)
+            continue;
+
+          int32_t other_idx = cell_head[ny * GRID_DIM + nx];
+          while (other_idx != -1) {
+            if (other_idx != static_cast<int32_t>(i)) {
+              const Unit &o = units[other_idx];
+              int32_t rx = o.x - u.x;
+              int32_t ry = o.y - u.y;
+              int32_t d2 = rx * rx + ry * ry;
+
+              if (o.team == u.team) {
+                if (d2 < 256 && d2 > 0) {
+                  sep_x -= rx;
+                  sep_y -= ry;
+                }
+              } else if (d2 < best_dist2) {
+                best_dist2 = d2;
+                best_enemy = other_idx;
+              }
+            }
+            other_idx = unit_next[other_idx];
+          }
+        }
+      }
+
+      if (best_enemy != -1) {
+        if (best_dist2 <= 32 * 32) {
+          u.vx = 0;
+          u.vy = 0;
+          if (u.cooldown == 0) {
+            units[best_enemy].hp -= 12;
+            u.cooldown = 6;
+          }
+        } else {
+          int32_t tx = units[best_enemy].x - u.x;
+          int32_t ty = units[best_enemy].y - u.y;
+          u.vx = (tx > 0 ? 4 : -4) + (sep_x >> 3);
+          u.vy = (ty > 0 ? 4 : -4) + (sep_y >> 3);
+        }
+      } else {
+        int32_t goal_x = (u.team == 0u) ? (MAP_SIZE - 200) : 200;
+        u.vx = ((goal_x > u.x) ? 3 : -3) + (sep_x >> 3);
+        u.vy = (sep_y >> 3);
+      }
+
+      if (u.cooldown > 0)
+        u.cooldown--;
+    }
+
+    for (uint32_t i = 0; i < num_units; i++) {
+      if (units[i].hp <= 0)
+        continue;
+      units[i].x = std::clamp(units[i].x + units[i].vx, 0, MAP_SIZE - 1);
+      units[i].y = std::clamp(units[i].y + units[i].vy, 0, MAP_SIZE - 1);
+    }
+  }
+
+  uint32_t survivors_hash = 0;
+  for (uint32_t i = 0; i < num_units; i++) {
+    if (units[i].hp > 0) {
+      survivors_hash +=
+          static_cast<uint32_t>(units[i].x + units[i].y + units[i].hp);
+    }
+  }
+  result += survivors_hash;
+}
+
+uint32_t RtsLockstepSim::checksum() { return result; }
+
+class Match3CascadeSolver : public Benchmark {
+private:
+  uint32_t result;
+  uint32_t width;
+  uint32_t height;
+  uint32_t moves;
+  std::vector<uint8_t> board;
+  std::vector<uint8_t> matched;
+
+public:
+  Match3CascadeSolver();
+
+  std::string name() const override;
+  void prepare() override;
+  void run(int iteration_id) override;
+  uint32_t checksum() override;
+
+private:
+  uint32_t resolve_cascades();
+};
+
+Match3CascadeSolver::Match3CascadeSolver()
+    : result(0), width(0), height(0), moves(0) {}
+
+std::string Match3CascadeSolver::name() const {
+  return "Core::Games::Match3CascadeSolver";
+}
+
+void Match3CascadeSolver::prepare() {
+  width = static_cast<uint32_t>(config_val("w"));
+  height = static_cast<uint32_t>(config_val("h"));
+  moves = static_cast<uint32_t>(config_val("moves"));
+  if (width < 8u)
+    width = 16u;
+  if (height < 8u)
+    height = 16u;
+  if (moves == 0u)
+    moves = 250u;
+
+  board.assign(width * height, 0);
+  matched.assign(width * height, 0);
+}
+
+uint32_t Match3CascadeSolver::resolve_cascades() {
+  uint32_t total_cleared = 0;
+  uint32_t combo = 1;
+
+  while (true) {
+    std::fill(matched.begin(), matched.end(), 0);
+    bool any_match = false;
+
+    for (uint32_t y = 0; y < height; y++) {
+      uint32_t row_off = y * width;
+      for (uint32_t x = 0; x + 2 < width;) {
+        uint8_t c = board[row_off + x];
+        if (c == 0) {
+          x++;
+          continue;
+        }
+        uint32_t len = 1;
+        while (x + len < width && board[row_off + x + len] == c) {
+          len++;
+        }
+        if (len >= 3) {
+          any_match = true;
+          for (uint32_t k = 0; k < len; k++)
+            matched[row_off + x + k] = 1;
+        }
+        x += len;
+      }
+    }
+
+    for (uint32_t x = 0; x < width; x++) {
+      for (uint32_t y = 0; y + 2 < height;) {
+        uint8_t c = board[y * width + x];
+        if (c == 0) {
+          y++;
+          continue;
+        }
+        uint32_t len = 1;
+        while (y + len < height && board[(y + len) * width + x] == c) {
+          len++;
+        }
+        if (len >= 3) {
+          any_match = true;
+          for (uint32_t k = 0; k < len; k++)
+            matched[(y + k) * width + x] = 1;
+        }
+        y += len;
+      }
+    }
+
+    if (!any_match)
+      break;
+
+    uint32_t step_cleared = 0;
+    for (uint32_t i = 0; i < width * height; i++) {
+      if (matched[i]) {
+        board[i] = 0;
+        step_cleared++;
+      }
+    }
+    total_cleared += step_cleared * combo;
+    combo++;
+
+    for (uint32_t x = 0; x < width; x++) {
+      int32_t write_y = static_cast<int32_t>(height) - 1;
+      for (int32_t read_y = static_cast<int32_t>(height) - 1; read_y >= 0;
+           read_y--) {
+        uint8_t val = board[static_cast<uint32_t>(read_y) * width + x];
+        if (val != 0) {
+          board[static_cast<uint32_t>(write_y) * width + x] = val;
+          write_y--;
+        }
+      }
+      while (write_y >= 0) {
+        board[static_cast<uint32_t>(write_y) * width + x] =
+            static_cast<uint8_t>(Helper::next_int(6) + 1);
+        write_y--;
+      }
+    }
+  }
+
+  return total_cleared;
+}
+
+void Match3CascadeSolver::run(int iteration_id) {
+  (void)iteration_id;
+
+  for (uint32_t i = 0; i < width * height; i++) {
+    board[i] = static_cast<uint8_t>(Helper::next_int(6) + 1);
+  }
+
+  uint32_t score = resolve_cascades();
+
+  for (uint32_t m = 0; m < moves; m++) {
+    uint32_t x =
+        static_cast<uint32_t>(Helper::next_int(static_cast<int>(width - 1)));
+    uint32_t y =
+        static_cast<uint32_t>(Helper::next_int(static_cast<int>(height - 1)));
+    uint32_t idx1 = y * width + x;
+    uint32_t idx2 = ((m & 1u) == 0u) ? (idx1 + 1u) : (idx1 + width);
+
+    std::swap(board[idx1], board[idx2]);
+    uint32_t gained = resolve_cascades();
+    if (gained == 0u) {
+      std::swap(board[idx1], board[idx2]);
+    } else {
+      score += gained;
+    }
+  }
+
+  result += score;
+}
+
+uint32_t Match3CascadeSolver::checksum() { return result; }
+
+class FactorioBeltSim : public Benchmark {
+private:
+  static constexpr uint16_t BELT_LENGTH = 256;
+  static constexpr uint16_t ITEM_SPACING = 8;
+  static constexpr uint16_t BELT_SPEED = 2;
+  static constexpr uint32_t MAX_ITEMS_PER_BELT = BELT_LENGTH / ITEM_SPACING;
+  struct BeltItem {
+    uint16_t distance;
+    uint8_t item_type;
+    uint8_t pad;
+  };
+
+  struct BeltLine {
+    uint16_t count;
+    uint16_t total_span;
+    uint32_t target_belt;
+    uint8_t splitter_toggle;
+    uint8_t is_source;
+    uint16_t spawn_timer;
+    BeltItem items[MAX_ITEMS_PER_BELT];
+  };
+
+  struct Inserter {
+    uint32_t src_belt;
+    uint32_t dst_belt;
+    uint16_t cooldown;
+    uint16_t period;
+    uint8_t held_item;
+    uint8_t active;
+  };
+
+  uint32_t result;
+  uint32_t num_belts;
+  uint32_t ticks;
+  std::vector<BeltLine> belts;
+  std::vector<Inserter> inserters;
+
+public:
+  FactorioBeltSim();
+
+  std::string name() const override;
+  void prepare() override;
+  void run(int iteration_id) override;
+  uint32_t checksum() override;
+
+private:
+  bool try_push_back(BeltLine &b, uint8_t item_type);
+  bool try_pop_front(BeltLine &b, uint8_t &out_item);
+  void update_belt(BeltLine &b);
+};
+
+FactorioBeltSim::FactorioBeltSim() : result(0), num_belts(0), ticks(0) {}
+
+std::string FactorioBeltSim::name() const {
+  return "Core::Games::FactorioBeltSim";
+}
+
+void FactorioBeltSim::prepare() {
+  num_belts = static_cast<uint32_t>(config_val("belts"));
+  ticks = static_cast<uint32_t>(config_val("ticks"));
+  if (num_belts < 8u)
+    num_belts = 512u;
+  if (ticks == 0u)
+    ticks = 600u;
+
+  belts.resize(num_belts);
+  inserters.resize(num_belts / 2u);
+}
+
+bool FactorioBeltSim::try_push_back(BeltLine &b, uint8_t item_type) {
+  if (b.count >= MAX_ITEMS_PER_BELT)
+    return false;
+
+  if (b.count == 0) {
+    b.items[0].distance = static_cast<uint16_t>(BELT_LENGTH - ITEM_SPACING);
+    b.items[0].item_type = item_type;
+    b.items[0].pad = 0;
+    b.count = 1;
+    b.total_span = b.items[0].distance;
+    return true;
+  }
+
+  uint16_t occupied =
+      static_cast<uint16_t>(b.total_span + b.count * ITEM_SPACING);
+  if (occupied + ITEM_SPACING > BELT_LENGTH)
+    return false;
+
+  uint16_t gap = static_cast<uint16_t>(BELT_LENGTH - occupied);
+  uint16_t idx = b.count;
+  b.items[idx].distance = gap;
+  b.items[idx].item_type = item_type;
+  b.items[idx].pad = 0;
+  b.count++;
+  b.total_span = static_cast<uint16_t>(b.total_span + gap);
+  return true;
+}
+
+bool FactorioBeltSim::try_pop_front(BeltLine &b, uint8_t &out_item) {
+  if (b.count == 0)
+    return false;
+  if (b.items[0].distance > BELT_SPEED)
+    return false;
+
+  out_item = b.items[0].item_type;
+  uint16_t front_gap = b.items[0].distance;
+
+  if (b.count == 1) {
+    b.count = 0;
+    b.total_span = 0;
+    return true;
+  }
+
+  uint16_t added_dist = static_cast<uint16_t>(front_gap + ITEM_SPACING);
+  b.items[1].distance = static_cast<uint16_t>(b.items[1].distance + added_dist);
+
+  for (uint16_t i = 1; i < b.count; i++) {
+    b.items[i - 1] = b.items[i];
+  }
+  b.count--;
+  b.total_span = static_cast<uint16_t>(b.total_span + ITEM_SPACING);
+  return true;
+}
+
+void FactorioBeltSim::update_belt(BeltLine &b) {
+  if (b.count == 0)
+    return;
+
+  if (b.items[0].distance >= BELT_SPEED) {
+    b.items[0].distance =
+        static_cast<uint16_t>(b.items[0].distance - BELT_SPEED);
+    b.total_span = static_cast<uint16_t>(b.total_span - BELT_SPEED);
+  } else {
+    uint16_t move = b.items[0].distance;
+    b.items[0].distance = 0;
+    b.total_span = static_cast<uint16_t>(b.total_span - move);
+
+    uint16_t rem = static_cast<uint16_t>(BELT_SPEED - move);
+    for (uint16_t i = 1; i < b.count && rem > 0; i++) {
+      if (b.items[i].distance > 0) {
+        uint16_t take = (b.items[i].distance < rem) ? b.items[i].distance : rem;
+        b.items[i].distance = static_cast<uint16_t>(b.items[i].distance - take);
+        b.total_span = static_cast<uint16_t>(b.total_span - take);
+        rem = static_cast<uint16_t>(rem - take);
+      }
+    }
+  }
+}
+
+void FactorioBeltSim::run(int iteration_id) {
+  (void)iteration_id;
+
+  for (uint32_t i = 0; i < num_belts; i++) {
+    BeltLine &b = belts[i];
+    b.count = 0;
+    b.total_span = 0;
+    b.splitter_toggle = static_cast<uint8_t>(i & 1u);
+    b.is_source = ((i & 7u) == 0u) ? 1u : 0u;
+    b.spawn_timer = static_cast<uint16_t>(Helper::next_int(6));
+
+    if ((i & 7u) == 7u) {
+      b.target_belt = UINT32_MAX;
+    } else {
+      b.target_belt = (i + 1u) % num_belts;
+    }
+
+    uint32_t init_items = static_cast<uint32_t>(Helper::next_int(12));
+    for (uint32_t k = 0; k < init_items; k++) {
+      try_push_back(b, static_cast<uint8_t>((i + k) & 7u) + 1u);
+    }
+  }
+
+  for (uint32_t j = 0; j < inserters.size(); j++) {
+    Inserter &ins = inserters[j];
+    ins.src_belt = (j * 2u) % num_belts;
+    ins.dst_belt = (j * 2u + 5u) % num_belts;
+    ins.period = static_cast<uint16_t>(8u + (j & 7u));
+    ins.cooldown = static_cast<uint16_t>(j % ins.period);
+    ins.held_item = 0;
+    ins.active = 1;
+  }
+
+  uint32_t delivered_score = 0;
+
+  for (uint32_t t = 0; t < ticks; t++) {
+    for (uint32_t i = 0; i < num_belts; i += 8u) {
+      BeltLine &b = belts[i];
+      if (b.spawn_timer == 0) {
+        if (try_push_back(b, static_cast<uint8_t>(((t + i) & 7u) + 1u))) {
+          b.spawn_timer = 4;
+        }
+      } else {
+        b.spawn_timer--;
+      }
+    }
+
+    for (uint32_t i = 0; i < num_belts; i++) {
+      update_belt(belts[i]);
+    }
+
+    for (uint32_t i = 0; i < num_belts; i++) {
+      BeltLine &b = belts[i];
+      if (b.count == 0 || b.items[0].distance > BELT_SPEED)
+        continue;
+
+      if (b.target_belt == UINT32_MAX) {
+        uint8_t item = 0;
+        if (try_pop_front(b, item)) {
+          delivered_score += static_cast<uint32_t>(item) * ((t & 3u) + 1u);
+        }
+      } else {
+        uint32_t dst_idx = b.target_belt;
+        if ((i & 3u) == 2u) {
+          b.splitter_toggle ^= 1u;
+          if (b.splitter_toggle) {
+            dst_idx = (dst_idx + 2u) % num_belts;
+          }
+        }
+
+        uint8_t item = b.items[0].item_type;
+        if (try_push_back(belts[dst_idx], item)) {
+          uint8_t dummy = 0;
+          try_pop_front(b, dummy);
+        }
+      }
+    }
+
+    for (uint32_t j = 0; j < inserters.size(); j++) {
+      Inserter &ins = inserters[j];
+      if (ins.cooldown > 0) {
+        ins.cooldown--;
+        continue;
+      }
+
+      if (ins.held_item == 0) {
+        uint8_t picked = 0;
+        if (try_pop_front(belts[ins.src_belt], picked)) {
+          ins.held_item = picked;
+          ins.cooldown = ins.period;
+        }
+      } else {
+        if (try_push_back(belts[ins.dst_belt], ins.held_item)) {
+          delivered_score += static_cast<uint32_t>(ins.held_item);
+          ins.held_item = 0;
+          ins.cooldown = ins.period;
+        }
+      }
+    }
+  }
+
+  uint32_t state_hash = delivered_score;
+  for (uint32_t i = 0; i < num_belts; i++) {
+    state_hash =
+        (state_hash * 31u) ^ (belts[i].total_span + belts[i].count * 17u);
+  }
+  result += state_hash;
+}
+
+uint32_t FactorioBeltSim::checksum() { return result; }
+
+class RoguelikeTurnSim : public Benchmark {
+private:
+  enum Tile : uint8_t { TILE_WALL = 0, TILE_FLOOR = 1, TILE_DOOR = 2 };
+
+  enum ItemType : uint8_t {
+    ITEM_NONE = 0,
+    ITEM_POTION = 1,
+    ITEM_WEAPON = 2,
+    ITEM_ARMOR = 3,
+    ITEM_GOLD = 4
+  };
+
+  struct Room {
+    int32_t x, y, w, h;
+    int32_t cx() const { return x + w / 2; }
+    int32_t cy() const { return y + h / 2; }
+  };
+
+  struct Actor {
+    int32_t x, y;
+    int32_t hp;
+    int32_t max_hp;
+    int32_t atk;
+    int32_t def;
+    int16_t poison_ticks;
+    uint8_t alive;
+    uint8_t archetype;
+  };
+
+  uint32_t result;
+  uint32_t width;
+  uint32_t height;
+  uint32_t max_turns;
+  uint32_t num_monsters;
+
+  std::vector<uint8_t> map_tiles;
+  std::vector<uint8_t> map_items;
+  std::vector<int32_t> actor_grid;
+  std::vector<uint16_t> dijkstra_player;
+  std::vector<uint16_t> dijkstra_loot;
+  std::vector<uint32_t> bfs_queue;
+  std::vector<Room> rooms;
+  std::vector<Actor> actors;
+
+public:
+  RoguelikeTurnSim();
+
+  std::string name() const override;
+  void prepare() override;
+  void run(int iteration_id) override;
+  uint32_t checksum() override;
+
+private:
+  void generate_dungeon();
+  void build_dijkstra_map(std::vector<uint16_t> &dist_map, bool from_player);
+  void step_player(uint32_t &gold_collected, uint32_t &kills);
+  void step_monster(uint32_t idx);
+};
+
+RoguelikeTurnSim::RoguelikeTurnSim()
+    : result(0), width(0), height(0), max_turns(0), num_monsters(0) {}
+
+std::string RoguelikeTurnSim::name() const {
+  return "Core::Games::RoguelikeTurnSim";
+}
+
+void RoguelikeTurnSim::prepare() {
+  width = static_cast<uint32_t>(config_val("w"));
+  height = static_cast<uint32_t>(config_val("h"));
+  max_turns = static_cast<uint32_t>(config_val("turns"));
+  num_monsters = static_cast<uint32_t>(config_val("monsters"));
+
+  if (width < 32u)
+    width = 64u;
+  if (height < 32u)
+    height = 64u;
+  if (max_turns == 0u)
+    max_turns = 250u;
+  if (num_monsters == 0u)
+    num_monsters = 48u;
+
+  uint32_t n = width * height;
+  map_tiles.assign(n, TILE_WALL);
+  map_items.assign(n, ITEM_NONE);
+  actor_grid.assign(n, -1);
+  dijkstra_player.assign(n, 0xFFFFu);
+  dijkstra_loot.assign(n, 0xFFFFu);
+  bfs_queue.assign(n, 0);
+  rooms.reserve(32);
+  actors.resize(num_monsters + 1u);
+}
+
+void RoguelikeTurnSim::generate_dungeon() {
+  std::fill(map_tiles.begin(), map_tiles.end(), TILE_WALL);
+  std::fill(map_items.begin(), map_items.end(), ITEM_NONE);
+  std::fill(actor_grid.begin(), actor_grid.end(), -1);
+  rooms.clear();
+
+  constexpr int32_t TARGET_ROOMS = 18;
+  for (int32_t attempt = 0;
+       attempt < 80 && static_cast<int32_t>(rooms.size()) < TARGET_ROOMS;
+       attempt++) {
+    int32_t rw = 5 + Helper::next_int(7);
+    int32_t rh = 5 + Helper::next_int(7);
+    int32_t rx = 2 + Helper::next_int(static_cast<int>(width) - rw - 4);
+    int32_t ry = 2 + Helper::next_int(static_cast<int>(height) - rh - 4);
+
+    Room cand{rx, ry, rw, rh};
+    bool overlaps = false;
+    for (const Room &r : rooms) {
+      if (cand.x - 1 < r.x + r.w && cand.x + cand.w + 1 > r.x &&
+          cand.y - 1 < r.y + r.h && cand.y + cand.h + 1 > r.y) {
+        overlaps = true;
+        break;
+      }
+    }
+    if (overlaps)
+      continue;
+
+    for (int32_t y = cand.y; y < cand.y + cand.h; y++) {
+      for (int32_t x = cand.x; x < cand.x + cand.w; x++) {
+        map_tiles[static_cast<uint32_t>(y) * width + static_cast<uint32_t>(x)] =
+            TILE_FLOOR;
+      }
+    }
+
+    if (!rooms.empty()) {
+      int32_t x1 = rooms.back().cx();
+      int32_t y1 = rooms.back().cy();
+      int32_t x2 = cand.cx();
+      int32_t y2 = cand.cy();
+
+      int32_t sx = (x1 < x2) ? 1 : -1;
+      for (int32_t x = x1; x != x2 + sx; x += sx) {
+        uint32_t idx =
+            static_cast<uint32_t>(y1) * width + static_cast<uint32_t>(x);
+        if (map_tiles[idx] == TILE_WALL)
+          map_tiles[idx] = TILE_FLOOR;
+      }
+      int32_t sy = (y1 < y2) ? 1 : -1;
+      for (int32_t y = y1; y != y2 + sy; y += sy) {
+        uint32_t idx =
+            static_cast<uint32_t>(y) * width + static_cast<uint32_t>(x2);
+        if (map_tiles[idx] == TILE_WALL)
+          map_tiles[idx] = TILE_FLOOR;
+      }
+    }
+
+    rooms.push_back(cand);
+  }
+
+  if (rooms.empty()) {
+    Room r{2, 2, static_cast<int32_t>(width) - 4,
+           static_cast<int32_t>(height) - 4};
+    for (int32_t y = r.y; y < r.y + r.h; y++) {
+      for (int32_t x = r.x; x < r.x + r.w; x++) {
+        map_tiles[static_cast<uint32_t>(y) * width + static_cast<uint32_t>(x)] =
+            TILE_FLOOR;
+      }
+    }
+    rooms.push_back(r);
+  }
+
+  Actor &player = actors[0];
+  player.x = rooms[0].cx();
+  player.y = rooms[0].cy();
+  player.hp = 160;
+  player.max_hp = 160;
+  player.atk = 18;
+  player.def = 4;
+  player.poison_ticks = 0;
+  player.alive = 1;
+  player.archetype = 0;
+  actor_grid[static_cast<uint32_t>(player.y) * width +
+             static_cast<uint32_t>(player.x)] = 0;
+
+  for (size_t r_idx = 1; r_idx < rooms.size(); r_idx++) {
+    const Room &r = rooms[r_idx];
+    for (int32_t k = 0; k < 2; k++) {
+      int32_t ix = r.x + Helper::next_int(r.w);
+      int32_t iy = r.y + Helper::next_int(r.h);
+      uint32_t idx =
+          static_cast<uint32_t>(iy) * width + static_cast<uint32_t>(ix);
+      if (actor_grid[idx] == -1 && map_items[idx] == ITEM_NONE) {
+        map_items[idx] = static_cast<uint8_t>(1 + Helper::next_int(4));
+      }
+    }
+  }
+
+  for (uint32_t m = 1; m <= num_monsters; m++) {
+    Actor &mon = actors[m];
+    const Room &r = rooms[1 + (m % (rooms.size() > 1 ? rooms.size() - 1 : 1))];
+    int32_t mx = r.x + Helper::next_int(r.w);
+    int32_t my = r.y + Helper::next_int(r.h);
+    uint32_t idx =
+        static_cast<uint32_t>(my) * width + static_cast<uint32_t>(mx);
+
+    mon.x = mx;
+    mon.y = my;
+    mon.archetype = static_cast<uint8_t>(1 + (m % 3u));
+    mon.max_hp = (mon.archetype == 3u) ? 45 : (mon.archetype == 1u ? 28 : 20);
+    mon.hp = mon.max_hp;
+    mon.atk = (mon.archetype == 3u) ? 14 : (mon.archetype == 1u ? 10 : 8);
+    mon.def = (mon.archetype == 3u) ? 3 : 1;
+    mon.poison_ticks = 0;
+    mon.alive = (actor_grid[idx] == -1) ? 1u : 0u;
+    if (mon.alive) {
+      actor_grid[idx] = static_cast<int32_t>(m);
+    }
+  }
+}
+
+void RoguelikeTurnSim::build_dijkstra_map(std::vector<uint16_t> &dist_map,
+                                          bool from_player) {
+  std::fill(dist_map.begin(), dist_map.end(), 0xFFFFu);
+  uint32_t head = 0;
+  uint32_t tail = 0;
+
+  if (from_player) {
+    if (!actors[0].alive)
+      return;
+    uint32_t p_idx = static_cast<uint32_t>(actors[0].y) * width +
+                     static_cast<uint32_t>(actors[0].x);
+    dist_map[p_idx] = 0;
+    bfs_queue[tail++] = p_idx;
+  } else {
+    uint32_t n = width * height;
+    for (uint32_t i = 0; i < n; i++) {
+      if (map_items[i] != ITEM_NONE) {
+        dist_map[i] = 0;
+        bfs_queue[tail++] = i;
+      }
+    }
+  }
+
+  static constexpr int32_t dirs[4][2] = {{-1, 0}, {1, 0}, {0, -1}, {0, 1}};
+
+  while (head < tail) {
+    uint32_t cur = bfs_queue[head++];
+    uint16_t next_d = static_cast<uint16_t>(dist_map[cur] + 1u);
+    int32_t cx = static_cast<int32_t>(cur % width);
+    int32_t cy = static_cast<int32_t>(cur / width);
+
+    for (auto &d : dirs) {
+      int32_t nx = cx + d[0];
+      int32_t ny = cy + d[1];
+      if (nx < 0 || nx >= static_cast<int32_t>(width) || ny < 0 ||
+          ny >= static_cast<int32_t>(height))
+        continue;
+
+      uint32_t nidx =
+          static_cast<uint32_t>(ny) * width + static_cast<uint32_t>(nx);
+      if (map_tiles[nidx] != TILE_WALL && dist_map[nidx] > next_d) {
+        dist_map[nidx] = next_d;
+        bfs_queue[tail++] = nidx;
+      }
+    }
+  }
+}
+
+void RoguelikeTurnSim::step_player(uint32_t &gold_collected, uint32_t &kills) {
+  Actor &p = actors[0];
+  if (!p.alive)
+    return;
+
+  if (p.poison_ticks > 0) {
+    p.hp -= 2;
+    p.poison_ticks--;
+    if (p.hp <= 0) {
+      p.alive = 0;
+      return;
+    }
+  }
+
+  static constexpr int32_t dirs[8][2] = {{-1, 0},  {1, 0},  {0, -1}, {0, 1},
+                                         {-1, -1}, {1, -1}, {-1, 1}, {1, 1}};
+
+  for (auto &d : dirs) {
+    int32_t nx = p.x + d[0];
+    int32_t ny = p.y + d[1];
+    if (nx < 0 || nx >= static_cast<int32_t>(width) || ny < 0 ||
+        ny >= static_cast<int32_t>(height))
+      continue;
+
+    uint32_t nidx =
+        static_cast<uint32_t>(ny) * width + static_cast<uint32_t>(nx);
+    int32_t target_id = actor_grid[nidx];
+    if (target_id > 0 && actors[target_id].alive) {
+      Actor &m = actors[target_id];
+      int32_t dmg = std::max(1, p.atk - m.def);
+      m.hp -= dmg;
+      if (m.hp <= 0) {
+        m.alive = 0;
+        actor_grid[nidx] = -1;
+        kills++;
+        p.hp = std::min(p.max_hp, p.hp + 4);
+      }
+      return;
+    }
+  }
+
+  int32_t best_x = p.x;
+  int32_t best_y = p.y;
+  uint16_t best_score = 0xFFFFu;
+
+  for (auto &d : dirs) {
+    int32_t nx = p.x + d[0];
+    int32_t ny = p.y + d[1];
+    if (nx < 0 || nx >= static_cast<int32_t>(width) || ny < 0 ||
+        ny >= static_cast<int32_t>(height))
+      continue;
+
+    uint32_t nidx =
+        static_cast<uint32_t>(ny) * width + static_cast<uint32_t>(nx);
+    if (map_tiles[nidx] != TILE_WALL && actor_grid[nidx] == -1) {
+      uint16_t score = dijkstra_loot[nidx];
+      if (score < best_score) {
+        best_score = score;
+        best_x = nx;
+        best_y = ny;
+      }
+    }
+  }
+
+  if (best_score == 0xFFFFu) {
+    int32_t rdir = Helper::next_int(8);
+    int32_t nx = p.x + dirs[rdir][0];
+    int32_t ny = p.y + dirs[rdir][1];
+    if (nx >= 0 && nx < static_cast<int32_t>(width) && ny >= 0 &&
+        ny < static_cast<int32_t>(height)) {
+      uint32_t nidx =
+          static_cast<uint32_t>(ny) * width + static_cast<uint32_t>(nx);
+
+      if (map_tiles[nidx] != TILE_WALL && actor_grid[nidx] == -1) {
+        best_x = nx;
+        best_y = ny;
+      }
+    }
+  }
+  if (best_x != p.x || best_y != p.y) {
+    uint32_t old_idx =
+        static_cast<uint32_t>(p.y) * width + static_cast<uint32_t>(p.x);
+    uint32_t new_idx =
+        static_cast<uint32_t>(best_y) * width + static_cast<uint32_t>(best_x);
+    actor_grid[old_idx] = -1;
+    actor_grid[new_idx] = 0;
+    p.x = best_x;
+    p.y = best_y;
+    uint8_t item = map_items[new_idx];
+    if (item != ITEM_NONE) {
+      map_items[new_idx] = ITEM_NONE;
+      if (item == ITEM_POTION) {
+        p.hp = std::min(p.max_hp, p.hp + 35);
+        p.poison_ticks = 0;
+      } else if (item == ITEM_WEAPON) {
+        p.atk += 3;
+      } else if (item == ITEM_ARMOR) {
+        p.def += 2;
+      } else if (item == ITEM_GOLD) {
+        gold_collected += 25;
+      }
+    }
+  }
+}
+void RoguelikeTurnSim::step_monster(uint32_t idx) {
+  Actor &m = actors[idx];
+  if (!m.alive || !actors[0].alive)
+    return;
+  uint32_t cur_idx =
+      static_cast<uint32_t>(m.y) * width + static_cast<uint32_t>(m.x);
+  uint16_t dist_to_player = dijkstra_player[cur_idx];
+  if (dist_to_player > 14u)
+    return;
+  if (dist_to_player == 1u) {
+    Actor &p = actors[0];
+    int32_t dmg = std::max(1, m.atk - p.def);
+    p.hp -= dmg;
+    if (m.archetype == 2u) {
+      p.poison_ticks = 3;
+    }
+    if (p.hp <= 0) {
+      p.alive = 0;
+    }
+    return;
+  }
+  static constexpr int32_t dirs[4][2] = {{-1, 0}, {1, 0}, {0, -1}, {0, 1}};
+  int32_t best_x = m.x;
+  int32_t best_y = m.y;
+  uint16_t best_d = dist_to_player;
+  for (auto &d : dirs) {
+    int32_t nx = m.x + d[0];
+    int32_t ny = m.y + d[1];
+    if (nx < 0 || nx >= static_cast<int32_t>(width) || ny < 0 ||
+        ny >= static_cast<int32_t>(height))
+      continue;
+    uint32_t nidx =
+        static_cast<uint32_t>(ny) * width + static_cast<uint32_t>(nx);
+    if (map_tiles[nidx] != TILE_WALL && actor_grid[nidx] == -1 &&
+        dijkstra_player[nidx] < best_d) {
+      best_d = dijkstra_player[nidx];
+      best_x = nx;
+      best_y = ny;
+    }
+  }
+  if (best_x != m.x || best_y != m.y) {
+    uint32_t new_idx =
+        static_cast<uint32_t>(best_y) * width + static_cast<uint32_t>(best_x);
+    actor_grid[cur_idx] = -1;
+    actor_grid[new_idx] = static_cast<int32_t>(idx);
+    m.x = best_x;
+    m.y = best_y;
+  }
+}
+void RoguelikeTurnSim::run(int iteration_id) {
+  (void)iteration_id;
+  generate_dungeon();
+  uint32_t gold_collected = 0;
+  uint32_t kills = 0;
+  for (uint32_t turn = 0; turn < max_turns; turn++) {
+    if (!actors[0].alive)
+      break;
+    build_dijkstra_map(dijkstra_loot, false);
+    step_player(gold_collected, kills);
+    if (!actors[0].alive)
+      break;
+    build_dijkstra_map(dijkstra_player, true);
+    for (uint32_t m = 1; m <= num_monsters; m++) {
+      step_monster(m);
+      if (actors[m].alive && actors[m].archetype == 2u && (turn & 1u) == 0u) {
+        step_monster(m);
+      }
+    }
+  }
+  uint32_t run_hash = gold_collected + kills * 131u +
+                      static_cast<uint32_t>(std::max(0, actors[0].hp)) * 17u +
+                      static_cast<uint32_t>(actors[0].x * 31 + actors[0].y);
+  result += run_hash;
+}
+uint32_t RoguelikeTurnSim::checksum() { return result; }
+
+class CardDeckbuilderSim : public Benchmark {
+private:
+  struct EffDamage {
+    int32_t amount;
+    int32_t hits;
+  };
+  struct EffBlock {
+    int32_t amount;
+  };
+  struct EffDraw {
+    int32_t count;
+    int32_t energy_gain;
+  };
+  struct EffBuff {
+    int32_t strength;
+    int32_t dexterity;
+  };
+  struct EffPoison {
+    int32_t stacks;
+  };
+
+  using CardEffect =
+      std::variant<EffDamage, EffBlock, EffDraw, EffBuff, EffPoison>;
+
+  struct CardDef {
+    uint8_t cost;
+    uint8_t exhaust;
+    uint8_t is_attack;
+    CardEffect effect;
+  };
+
+  struct CombatState {
+    int32_t player_hp, player_block, energy;
+    int32_t strength, dexterity;
+    int32_t enemy_hp, enemy_block, enemy_poison, enemy_intent;
+    uint32_t attacks_played, skills_played;
+  };
+
+  uint32_t result;
+  uint32_t encounters;
+  uint32_t max_turns;
+  std::vector<CardDef> catalog;
+  std::vector<uint16_t> deck, draw_pile, hand, discard_pile;
+
+public:
+  CardDeckbuilderSim();
+  std::string name() const override;
+  void prepare() override;
+  void run(int iteration_id) override;
+  uint32_t checksum() override;
+
+private:
+  void shuffle_pile(std::vector<uint16_t> &pile);
+  void draw_cards(uint32_t count);
+  void resolve_card(const CardDef &card, CombatState &st);
+};
+
+CardDeckbuilderSim::CardDeckbuilderSim()
+    : result(0), encounters(0), max_turns(0) {}
+
+std::string CardDeckbuilderSim::name() const {
+  return "Core::Games::CardDeckbuilderSim";
+}
+
+void CardDeckbuilderSim::prepare() {
+  encounters = static_cast<uint32_t>(config_val("encounters"));
+  max_turns = static_cast<uint32_t>(config_val("turns"));
+  if (encounters == 0u)
+    encounters = 120u;
+  if (max_turns == 0u)
+    max_turns = 25u;
+
+  catalog = {{1, 0, 1, EffDamage{6, 1}}, {1, 0, 0, EffBlock{5}},
+             {2, 0, 1, EffDamage{8, 2}}, {1, 1, 0, EffDraw{2, 1}},
+             {1, 1, 0, EffBuff{2, 1}},   {1, 0, 0, EffPoison{5}},
+             {0, 0, 1, EffDamage{3, 1}}, {2, 0, 0, EffBlock{12}},
+             {1, 0, 1, EffDamage{4, 3}}, {1, 0, 0, EffDraw{3, 0}}};
+
+  deck.reserve(32);
+  draw_pile.reserve(32);
+  hand.reserve(10);
+  discard_pile.reserve(32);
+}
+
+void CardDeckbuilderSim::shuffle_pile(std::vector<uint16_t> &pile) {
+  for (size_t i = pile.size(); i > 1; i--) {
+    size_t j = static_cast<size_t>(Helper::next_int(static_cast<int>(i)));
+    std::swap(pile[i - 1], pile[j]);
+  }
+}
+
+void CardDeckbuilderSim::draw_cards(uint32_t count) {
+  for (uint32_t i = 0; i < count && hand.size() < 10u; i++) {
+    if (draw_pile.empty()) {
+      if (discard_pile.empty())
+        break;
+      draw_pile.swap(discard_pile);
+      shuffle_pile(draw_pile);
+    }
+    hand.push_back(draw_pile.back());
+    draw_pile.pop_back();
+  }
+}
+
+void CardDeckbuilderSim::resolve_card(const CardDef &card, CombatState &st) {
+  std::visit(
+      [&](const auto &eff) {
+        using T = std::decay_t<decltype(eff)>;
+        if constexpr (std::is_same_v<T, EffDamage>) {
+          for (int32_t h = 0; h < eff.hits; h++) {
+            int32_t dmg = std::max(0, eff.amount + st.strength);
+            int32_t blocked = std::min(st.enemy_block, dmg);
+            st.enemy_block -= blocked;
+            st.enemy_hp -= (dmg - blocked);
+          }
+        } else if constexpr (std::is_same_v<T, EffBlock>) {
+          st.player_block += std::max(0, eff.amount + st.dexterity);
+        } else if constexpr (std::is_same_v<T, EffDraw>) {
+          st.energy += eff.energy_gain;
+          draw_cards(static_cast<uint32_t>(eff.count));
+        } else if constexpr (std::is_same_v<T, EffBuff>) {
+          st.strength += eff.strength;
+          st.dexterity += eff.dexterity;
+        } else if constexpr (std::is_same_v<T, EffPoison>) {
+          st.enemy_poison += eff.stacks;
+        }
+      },
+      card.effect);
+
+  if (card.is_attack) {
+    st.attacks_played++;
+    if ((st.attacks_played % 3u) == 0u) {
+      st.strength += 1;
+    }
+  } else {
+    st.skills_played++;
+    if ((st.skills_played % 3u) == 0u) {
+      st.dexterity += 1;
+    }
+  }
+}
+
+void CardDeckbuilderSim::run(int iteration_id) {
+  (void)iteration_id;
+  uint32_t total_score = 0;
+
+  for (uint32_t enc = 0; enc < encounters; enc++) {
+    deck.clear();
+    for (uint32_t i = 0; i < 18u; i++) {
+      deck.push_back(static_cast<uint16_t>((i + enc) % catalog.size()));
+    }
+
+    draw_pile = deck;
+    hand.clear();
+    discard_pile.clear();
+    shuffle_pile(draw_pile);
+
+    CombatState st{80, 0, 3,  0, 0, 140 + static_cast<int32_t>(enc & 31u),
+                   0,  0, 11, 0, 0};
+
+    for (uint32_t turn = 0;
+         turn < max_turns && st.player_hp > 0 && st.enemy_hp > 0; turn++) {
+      st.player_block = 0;
+      st.energy = 3;
+      draw_cards(5u);
+
+      while (st.enemy_hp > 0) {
+        int32_t best_idx = -1;
+        int32_t best_cost = -1;
+        for (size_t i = 0; i < hand.size(); i++) {
+          const CardDef &c = catalog[hand[i]];
+          if (c.cost <= st.energy && static_cast<int32_t>(c.cost) > best_cost) {
+            best_cost = c.cost;
+            best_idx = static_cast<int32_t>(i);
+          }
+        }
+        if (best_idx == -1)
+          break;
+
+        uint16_t card_id = hand[best_idx];
+        hand.erase(hand.begin() + best_idx);
+        const CardDef &c = catalog[card_id];
+        st.energy -= c.cost;
+
+        resolve_card(c, st);
+        if (!c.exhaust)
+          discard_pile.push_back(card_id);
+      }
+
+      discard_pile.insert(discard_pile.end(), hand.begin(), hand.end());
+      hand.clear();
+
+      if (st.enemy_hp <= 0)
+        break;
+
+      if (st.enemy_poison > 0) {
+        st.enemy_hp -= st.enemy_poison;
+        st.enemy_poison--;
+        if (st.enemy_hp <= 0)
+          break;
+      }
+
+      st.enemy_block = 0;
+      int32_t incoming = st.enemy_intent + static_cast<int32_t>(turn >> 1);
+      int32_t mitigated = std::min(st.player_block, incoming);
+      st.player_hp -= (incoming - mitigated);
+      st.enemy_intent = 8 + Helper::next_int(10);
+    }
+
+    total_score += static_cast<uint32_t>(std::max(0, st.player_hp) * 13 +
+                                         std::max(0, -st.enemy_hp) * 7 +
+                                         st.attacks_played + st.skills_played);
+  }
+
+  result += total_score;
+}
+
+uint32_t CardDeckbuilderSim::checksum() { return result; }
+
+class RhythmJudgeReplay : public Benchmark {
+private:
+  struct Note {
+    int32_t time_ms;
+    int32_t end_ms;
+    uint8_t lane;
+    uint8_t judged;
+  };
+
+  struct InputEvent {
+    int32_t time_ms;
+    uint8_t lane;
+    uint8_t is_press;
+  };
+
+  uint32_t result;
+  uint32_t num_notes;
+  std::vector<Note> chart;
+  std::vector<InputEvent> inputs;
+  uint32_t lane_cursor[4];
+  int32_t active_hold_idx[4];
+
+public:
+  RhythmJudgeReplay();
+  std::string name() const override;
+  void prepare() override;
+  void run(int iteration_id) override;
+  uint32_t checksum() override;
+
+private:
+  void generate_chart_and_replay();
+  uint32_t simulate_judgement();
+};
+
+RhythmJudgeReplay::RhythmJudgeReplay() : result(0), num_notes(0) {}
+
+std::string RhythmJudgeReplay::name() const {
+  return "Core::Games::RhythmJudgeReplay";
+}
+
+void RhythmJudgeReplay::prepare() {
+  num_notes = static_cast<uint32_t>(config_val("notes"));
+  if (num_notes < 100u)
+    num_notes = 50000u;
+
+  chart.resize(num_notes);
+  inputs.reserve(num_notes * 2u);
+}
+
+void RhythmJudgeReplay::generate_chart_and_replay() {
+  inputs.clear();
+  int32_t cur_time = 1000;
+  int32_t lane_free_until[4] = {0, 0, 0, 0};
+
+  for (uint32_t i = 0; i < num_notes; i++) {
+    int32_t step =
+        (i % 4u == 0u)
+            ? (45 + Helper::next_int(60))
+            : (Helper::next_int(3) == 0 ? 0 : 45 + Helper::next_int(40));
+    cur_time += step;
+
+    uint8_t lane = static_cast<uint8_t>((i + Helper::next_int(3)) & 3u);
+    if (cur_time <= lane_free_until[lane]) {
+      cur_time = lane_free_until[lane] + 20;
+    }
+
+    bool is_hold = ((i % 7u) == 0u);
+    int32_t duration = is_hold ? (90 + Helper::next_int(180)) : 0;
+    int32_t end_time = cur_time + duration;
+    lane_free_until[lane] = end_time + 15;
+
+    chart[i] = Note{cur_time, end_time, lane, 0};
+
+    int32_t drop_roll = Helper::next_int(100);
+    if (drop_roll < 3) {
+      continue;
+    }
+
+    int32_t jitter = Helper::next_int(51) - 25;
+    if (drop_roll < 12) {
+      jitter += (Helper::next_int(2) == 0) ? -45 : 45;
+    }
+
+    inputs.push_back(InputEvent{cur_time + jitter, lane, 1});
+    int32_t rel_jitter = Helper::next_int(41) - 20;
+    inputs.push_back(
+        InputEvent{(is_hold ? end_time : cur_time + 30) + rel_jitter, lane, 0});
+  }
+
+  std::sort(inputs.begin(), inputs.end(),
+            [](const InputEvent &a, const InputEvent &b) {
+              if (a.time_ms != b.time_ms)
+                return a.time_ms < b.time_ms;
+              if (a.is_press != b.is_press)
+                return a.is_press > b.is_press;
+              return a.lane < b.lane;
+            });
+}
+
+uint32_t RhythmJudgeReplay::simulate_judgement() {
+  for (int l = 0; l < 4; l++) {
+    lane_cursor[l] = 0;
+    active_hold_idx[l] = -1;
+  }
+
+  uint32_t score = 0;
+  uint32_t combo = 0;
+  uint32_t max_combo = 0;
+  uint32_t acc_weight_sum = 0;
+  int32_t life = 500;
+  auto register_miss = [&]() {
+    combo = 0;
+    life = std::max(0, life - 35);
+  };
+
+  auto apply_hit = [&](int32_t abs_err) {
+    uint32_t base_pts = 0;
+    uint32_t weight = 0;
+    if (abs_err <= 16) {
+      base_pts = 320;
+      weight = 100;
+      life = std::min(1000, life + 8);
+    } else if (abs_err <= 35) {
+      base_pts = 300;
+      weight = 100;
+      life = std::min(1000, life + 5);
+    } else if (abs_err <= 65) {
+      base_pts = 200;
+      weight = 66;
+      life = std::min(1000, life + 2);
+    } else {
+      base_pts = 100;
+      weight = 33;
+      life = std::max(0, life - 10);
+    }
+    combo++;
+    if (combo > max_combo)
+      max_combo = combo;
+    uint32_t mult = 1u + std::min(combo / 25u, 8u);
+    score += base_pts * mult;
+    acc_weight_sum += weight;
+  };
+
+  for (const InputEvent &ev : inputs) {
+    uint8_t lane = ev.lane;
+
+    uint32_t &cur = lane_cursor[lane];
+    while (cur < num_notes) {
+      Note &n = chart[cur];
+      if (n.lane != lane || n.judged) {
+        cur++;
+        continue;
+      }
+      if (ev.time_ms - n.time_ms > 100) {
+        n.judged = 1;
+        register_miss();
+        cur++;
+      } else {
+        break;
+      }
+    }
+
+    if (ev.is_press) {
+      auto it = std::lower_bound(
+          chart.begin() + cur, chart.end(), ev.time_ms - 100,
+          [](const Note &n, int32_t t) { return n.time_ms < t; });
+
+      uint32_t idx = static_cast<uint32_t>(it - chart.begin());
+      while (idx < num_notes && chart[idx].time_ms <= ev.time_ms + 100) {
+        Note &n = chart[idx];
+        if (n.lane == lane && !n.judged) {
+          int32_t err = std::abs(ev.time_ms - n.time_ms);
+          n.judged = 1;
+          apply_hit(err);
+          if (n.end_ms > n.time_ms) {
+            active_hold_idx[lane] = static_cast<int32_t>(idx);
+          }
+          break;
+        }
+        idx++;
+      }
+    } else {
+      int32_t hidx = active_hold_idx[lane];
+      if (hidx != -1) {
+        const Note &hn = chart[hidx];
+        int32_t rel_err = std::abs(ev.time_ms - hn.end_ms);
+        if (rel_err <= 120) {
+          apply_hit(rel_err);
+        } else {
+          register_miss();
+        }
+        active_hold_idx[lane] = -1;
+      }
+    }
+  }
+
+  for (uint32_t i = 0; i < num_notes; i++) {
+    if (!chart[i].judged) {
+      register_miss();
+    }
+  }
+
+  return score ^ (max_combo * 2654435761u) ^
+         (acc_weight_sum + static_cast<uint32_t>(life));
+}
+
+void RhythmJudgeReplay::run(int iteration_id) {
+  (void)iteration_id;
+  generate_chart_and_replay();
+  result += simulate_judgement();
+}
+
+uint32_t RhythmJudgeReplay::checksum() { return result; }
+
+class ShortStringSSO : public Benchmark {
+private:
+  uint32_t result;
+  uint32_t amount;
+  std::vector<std::string> keys;
+  std::vector<std::string> queries;
+
+public:
+  ShortStringSSO();
+  std::string name() const override;
+  void prepare() override;
+  void run(int iteration_id) override;
+  uint32_t checksum() override;
+
+private:
+  void fill_random_string(std::string &s, uint32_t min_len, uint32_t max_len);
+};
+
+ShortStringSSO::ShortStringSSO() : result(0), amount(0) {}
+
+std::string ShortStringSSO::name() const {
+  return "Core::Strings::ShortStringSSO";
+}
+
+void ShortStringSSO::prepare() {
+  amount = static_cast<uint32_t>(config_val("amount"));
+  if (amount < 100u)
+    amount = 100000u;
+
+  keys.resize(amount);
+  queries.resize(amount / 4u);
+}
+
+void ShortStringSSO::fill_random_string(std::string &s, uint32_t min_len,
+                                        uint32_t max_len) {
+  static constexpr char ALPHABET[] = "abcdefghijklmnopqrstuvwxyz0123456789_-";
+  constexpr int ALPHA_LEN = static_cast<int>(sizeof(ALPHABET) - 1);
+
+  uint32_t len = min_len + static_cast<uint32_t>(Helper::next_int(
+                               static_cast<int>(max_len - min_len + 1u)));
+  s.clear();
+  for (uint32_t i = 0; i < len; i++) {
+    s.push_back(ALPHABET[Helper::next_int(ALPHA_LEN)]);
+  }
+}
+
+void ShortStringSSO::run(int iteration_id) {
+  (void)iteration_id;
+
+  for (uint32_t i = 0; i < amount; i++) {
+    if ((i % 10u) == 0u) {
+      fill_random_string(keys[i], 15u, 22u);
+    } else {
+      fill_random_string(keys[i], 6u, 14u);
+    }
+  }
+
+  for (size_t i = 0; i < queries.size(); i++) {
+    if ((i & 1u) == 0u) {
+      queries[i] = keys[(i * 3u) % amount];
+    } else {
+      fill_random_string(queries[i], 6u, 16u);
+    }
+  }
+
+  for (uint32_t i = 0; i < amount; i += 2u) {
+    keys[i].append("_v1");
+  }
+
+  std::sort(keys.begin(), keys.end());
+  auto last = std::unique(keys.begin(), keys.end());
+  uint32_t unique_count = static_cast<uint32_t>(last - keys.begin());
+
+  uint32_t hits = 0;
+  uint32_t char_acc = 0;
+  auto end_it = keys.begin() + unique_count;
+
+  for (const std::string &q : queries) {
+    std::string_view sv(q);
+    auto it =
+        std::lower_bound(keys.begin(), end_it, sv,
+                         [](const std::string &elem, std::string_view target) {
+                           return std::string_view(elem) < target;
+                         });
+
+    if (it != end_it && std::string_view(*it) == sv) {
+      hits++;
+      char_acc +=
+          static_cast<uint8_t>(it->front()) + static_cast<uint8_t>(it->back());
+    }
+  }
+
+  result += (unique_count * 17u) ^ (hits * 131u) ^ char_acc;
+}
+
+uint32_t ShortStringSSO::checksum() { return result; }
+
+class BranchlessFilter : public Benchmark {
+private:
+  uint32_t result;
+  uint32_t amount;
+  std::vector<uint32_t> data;
+  std::vector<uint32_t> out_branchy;
+  std::vector<uint32_t> out_branchless;
+
+public:
+  BranchlessFilter();
+  std::string name() const override;
+  void prepare() override;
+  void run(int iteration_id) override;
+  uint32_t checksum() override;
+
+private:
+  uint32_t filter_branchy(uint32_t threshold);
+  uint32_t filter_branchless(uint32_t threshold);
+};
+
+BranchlessFilter::BranchlessFilter() : result(0), amount(0) {}
+
+std::string BranchlessFilter::name() const {
+  return "Core::Algorithms::BranchlessFilter";
+}
+
+void BranchlessFilter::prepare() {
+  amount = static_cast<uint32_t>(config_val("amount"));
+  if (amount < 100u)
+    amount = 2000000u;
+
+  data.resize(amount);
+  out_branchy.resize(amount);
+  out_branchless.resize(amount);
+}
+
+uint32_t BranchlessFilter::filter_branchy(uint32_t threshold) {
+  uint32_t write_idx = 0;
+  for (uint32_t i = 0; i < amount; i++) {
+    uint32_t v = data[i];
+    if (v < threshold) {
+      if ((v & 1u) == 0u) {
+        out_branchy[write_idx++] = v ^ 0xA5A5A5A5u;
+      } else {
+        out_branchy[write_idx++] = v + 17u;
+      }
+    }
+  }
+  return write_idx;
+}
+
+uint32_t BranchlessFilter::filter_branchless(uint32_t threshold) {
+  uint32_t write_idx = 0;
+  for (uint32_t i = 0; i < amount; i++) {
+    uint32_t v = data[i];
+    uint32_t keep = static_cast<uint32_t>(v < threshold);
+    uint32_t is_odd = v & 1u;
+    uint32_t mask = 0u - is_odd;
+    uint32_t even_val = v ^ 0xA5A5A5A5u;
+    uint32_t odd_val = v + 17u;
+    uint32_t transformed = (odd_val & mask) | (even_val & ~mask);
+
+    out_branchless[write_idx] = transformed;
+    write_idx += keep;
+  }
+  return write_idx;
+}
+
+void BranchlessFilter::run(int iteration_id) {
+  uint32_t state =
+      static_cast<uint32_t>(Helper::next_int(1000000) + iteration_id) | 1u;
+
+  for (uint32_t i = 0; i < amount; i++) {
+    state ^= state << 13;
+    state ^= state >> 17;
+    state ^= state << 5;
+    data[i] = state;
+  }
+
+  constexpr uint32_t THRESHOLD = 0x80000000u;
+  uint32_t cnt1 = filter_branchy(THRESHOLD);
+  uint32_t cnt2 = filter_branchless(THRESHOLD);
+
+  uint32_t hash = cnt1 ^ (cnt2 << 1);
+  uint32_t check_count = std::min(cnt1, cnt2);
+  for (uint32_t i = 0; i < check_count; i += 64u) {
+    hash = (hash * 31u) ^ out_branchy[i] ^ out_branchless[i];
+  }
+
+  result += hash;
+}
+
+uint32_t BranchlessFilter::checksum() { return result; }
+
+class NesEmulator : public Benchmark {
+private:
+  uint8_t a, x, y, sp, status;
+  uint16_t pc;
+  uint32_t cpu_stall;
+  bool nmi_pending;
+
+  uint8_t ppu_ctrl, ppu_mask, ppu_status, oam_addr;
+  uint8_t ppu_scroll_x, ppu_scroll_y, ppu_data_buf;
+  uint16_t ppu_vram_addr;
+  bool ppu_addr_latch;
+  int32_t scanline, dot;
+  uint64_t frame_count;
+
+  std::array<uint8_t, 2048> cpu_ram;
+  std::array<uint8_t, 2048> ppu_vram;
+  std::array<uint8_t, 32> palette_ram;
+  std::array<uint8_t, 256> oam;
+  std::vector<uint8_t> prg_rom;
+  std::vector<uint8_t> chr_rom;
+  std::vector<uint8_t> framebuffer;
+  struct ScanlineSprite {
+    uint8_t x, tile, attr, row;
+  };
+  ScanlineSprite line_sprites[8];
+  uint8_t line_sprite_count;
+
+  uint32_t result;
+  uint32_t target_frames;
+
+public:
+  NesEmulator();
+  std::string name() const override;
+  void prepare() override;
+  void run(int iteration_id) override;
+  uint32_t checksum() override;
+
+private:
+  void build_synthetic_rom();
+  void reset_hardware(uint8_t seed_offset);
+  uint8_t cpu_read(uint16_t addr);
+  void cpu_write(uint16_t addr, uint8_t val);
+  uint8_t ppu_read(uint16_t addr);
+  void ppu_write(uint16_t addr, uint8_t val);
+  void set_zn(uint8_t val);
+  void push8(uint8_t val);
+  uint8_t pop8();
+  uint32_t step_cpu();
+  void step_ppu();
+  void eval_sprites_for_scanline(int32_t next_line);
+};
+
+NesEmulator::NesEmulator()
+    : a(0), x(0), y(0), sp(0xFD), status(0x24), pc(0x8000), cpu_stall(0),
+      nmi_pending(false), ppu_ctrl(0), ppu_mask(0), ppu_status(0), oam_addr(0),
+      ppu_scroll_x(0), ppu_scroll_y(0), ppu_data_buf(0), ppu_vram_addr(0),
+      ppu_addr_latch(false), scanline(0), dot(0), frame_count(0),
+      line_sprite_count(0), result(0), target_frames(0) {}
+
+std::string NesEmulator::name() const { return "Core::Emulation::NesEmulator"; }
+
+void NesEmulator::prepare() {
+  target_frames = static_cast<uint32_t>(config_val("frames"));
+  if (target_frames == 0u)
+    target_frames = 45u;
+
+  prg_rom.assign(32768u, 0xEAu);
+  chr_rom.assign(8192u, 0x00u);
+  framebuffer.assign(256u * 240u, 0x00u);
+  build_synthetic_rom();
+}
+
+void NesEmulator::build_synthetic_rom() {
+  for (uint32_t t = 0; t < 256u; t++) {
+    for (uint32_t row = 0; row < 8u; row++) {
+      uint8_t p0 =
+          static_cast<uint8_t>(((t * 7u + row * 13u) ^ (t >> 1)) & 0xFFu);
+      uint8_t p1 =
+          static_cast<uint8_t>(((t * 3u + row * 29u) ^ (row << 3)) & 0xFFu);
+      if (t == 0u) {
+        p0 = (row & 1u) ? 0x55u : 0xAAu;
+        p1 = 0x00u;
+      }
+      chr_rom[t * 16u + row] = p0;
+      chr_rom[t * 16u + row + 8u] = p1;
+    }
+  }
+
+  uint32_t p = 0;
+  auto emit = [&](uint8_t b) { prg_rom[p++] = b; };
+  auto emit16 = [&](uint16_t w) {
+    prg_rom[p++] = static_cast<uint8_t>(w & 0xFFu);
+    prg_rom[p++] = static_cast<uint8_t>(w >> 8);
+  };
+
+  emit(0x78);
+  emit(0xA2);
+  emit(0xFF);
+  emit(0x9A);
+  emit(0xA2);
+  emit(0x00);
+  uint32_t init_loop = 0x8006u;
+  emit(0x8A);
+  emit(0x9D);
+  emit16(0x0200u);
+  emit(0xE8);
+  emit(0xD0);
+  emit(static_cast<uint8_t>(init_loop - (0x8000u + p + 1u)));
+  emit(0xA9);
+  emit(0x3F);
+  emit(0x8D);
+  emit16(0x2006u);
+  emit(0xA9);
+  emit(0x00);
+  emit(0x8D);
+  emit16(0x2006u);
+  emit(0xA2);
+  emit(0x00);
+  uint32_t pal_loop = 0x8000u + p;
+  emit(0x8A);
+  emit(0x0A);
+  emit(0x8D);
+  emit16(0x2007u);
+  emit(0xE8);
+  emit(0xE0);
+  emit(0x20);
+  emit(0xD0);
+  emit(static_cast<uint8_t>(pal_loop - (0x8000u + p + 1u)));
+  emit(0xA9);
+  emit(0x20);
+  emit(0x8D);
+  emit16(0x2006u);
+  emit(0xA9);
+  emit(0x00);
+  emit(0x8D);
+  emit16(0x2006u);
+  emit(0xA0);
+  emit(0x04);
+  emit(0xA2);
+  emit(0x00);
+  uint32_t nt_loop = 0x8000u + p;
+  emit(0x8A);
+  emit(0x45);
+  emit(0x00);
+  emit(0x8D);
+  emit16(0x2007u);
+  emit(0xE8);
+  emit(0xD0);
+  emit(static_cast<uint8_t>(nt_loop - (0x8000u + p + 1u)));
+  emit(0x88);
+  emit(0xD0);
+  emit(static_cast<uint8_t>(nt_loop - (0x8000u + p + 1u)));
+  emit(0xA9);
+  emit(0x80);
+  emit(0x8D);
+  emit16(0x2000u);
+  emit(0xA9);
+  emit(0x1E);
+  emit(0x8D);
+  emit16(0x2001u);
+
+  uint32_t main_loop = 0x8000u + p;
+  emit(0xA5);
+  emit(0x01);
+  emit(0x18);
+  emit(0x69);
+  emit(0x1D);
+  emit(0x45);
+  emit(0x02);
+  emit(0x85);
+  emit(0x01);
+  emit(0xE6);
+  emit(0x02);
+  emit(0x4C);
+  emit16(static_cast<uint16_t>(main_loop));
+  p = 0x0100u;
+  emit(0x48);
+  emit(0x8A);
+  emit(0x48);
+  emit(0xA9);
+  emit(0x02);
+  emit(0x8D);
+  emit16(0x4014u);
+  emit(0xA2);
+  emit(0x00);
+  uint32_t spr_loop = 0x8000u + p;
+  emit(0xBD);
+  emit16(0x0200u);
+  emit(0x18);
+  emit(0x69);
+  emit(0x01);
+  emit(0x9D);
+  emit16(0x0200u);
+  emit(0xBD);
+  emit16(0x0203u);
+  emit(0x18);
+  emit(0x69);
+  emit(0x02);
+  emit(0x9D);
+  emit16(0x0203u);
+  emit(0xE8);
+  emit(0xE8);
+  emit(0xE8);
+  emit(0xE8);
+  emit(0xD0);
+  emit(static_cast<uint8_t>(spr_loop - (0x8000u + p + 1u)));
+  emit(0xE6);
+  emit(0x03);
+  emit(0xA5);
+  emit(0x03);
+  emit(0x8D);
+  emit16(0x2005u);
+  emit(0xA5);
+  emit(0x02);
+  emit(0x8D);
+  emit16(0x2005u);
+  emit(0x68);
+  emit(0xAA);
+  emit(0x68);
+  emit(0x40);
+  prg_rom[0x7FFAu] = 0x00u;
+  prg_rom[0x7FFBu] = 0x81u;
+  prg_rom[0x7FFCu] = 0x00u;
+  prg_rom[0x7FFDu] = 0x80u;
+  prg_rom[0x7FFEu] = 0x00u;
+  prg_rom[0x7FFFu] = 0x81u;
+}
+
+void NesEmulator::reset_hardware(uint8_t seed_offset) {
+  cpu_ram.fill(0);
+  ppu_vram.fill(0);
+  palette_ram.fill(0x0Fu);
+  oam.fill(0xFFu);
+  framebuffer.assign(256u * 240u, 0);
+
+  cpu_ram[0] = seed_offset;
+  cpu_ram[1] = static_cast<uint8_t>(seed_offset ^ 0x5Au);
+
+  a = 0;
+  x = 0;
+  y = 0;
+  sp = 0xFDu;
+  status = 0x24u;
+  pc = static_cast<uint16_t>(prg_rom[0x7FFCu] | (prg_rom[0x7FFDu] << 8));
+  cpu_stall = 0;
+  nmi_pending = false;
+
+  ppu_ctrl = 0;
+  ppu_mask = 0;
+  ppu_status = 0;
+  oam_addr = 0;
+  ppu_scroll_x = 0;
+  ppu_scroll_y = 0;
+  ppu_data_buf = 0;
+  ppu_vram_addr = 0;
+  ppu_addr_latch = false;
+  scanline = 0;
+  dot = 0;
+  frame_count = 0;
+  line_sprite_count = 0;
+}
+
+uint8_t NesEmulator::ppu_read(uint16_t addr) {
+  addr &= 0x3FFFu;
+  if (addr < 0x2000u)
+    return chr_rom[addr];
+  if (addr < 0x3F00u)
+    return ppu_vram[addr & 0x07FFu];
+  uint16_t paddr = addr & 0x1Fu;
+  if ((paddr & 0x13u) == 0x10u)
+    paddr &= ~0x10u;
+  return palette_ram[paddr];
+}
+
+void NesEmulator::ppu_write(uint16_t addr, uint8_t val) {
+  addr &= 0x3FFFu;
+  if (addr < 0x2000u)
+    return;
+  if (addr < 0x3F00u) {
+    ppu_vram[addr & 0x07FFu] = val;
+    return;
+  }
+  uint16_t paddr = addr & 0x1Fu;
+  if ((paddr & 0x13u) == 0x10u)
+    paddr &= ~0x10u;
+  palette_ram[paddr] = val & 0x3Fu;
+}
+
+uint8_t NesEmulator::cpu_read(uint16_t addr) {
+  if (addr < 0x2000u)
+    return cpu_ram[addr & 0x07FFu];
+  if (addr < 0x4000u) {
+    uint16_t reg = 0x2000u + (addr & 0x07u);
+    if (reg == 0x2002u) {
+      uint8_t st = ppu_status;
+      ppu_status &= ~0x80u;
+      ppu_addr_latch = false;
+      return st;
+    }
+    if (reg == 0x2007u) {
+      uint8_t ret = ppu_data_buf;
+      ppu_data_buf = ppu_read(ppu_vram_addr);
+      if ((ppu_vram_addr & 0x3FFFu) >= 0x3F00u)
+        ret = ppu_data_buf;
+      ppu_vram_addr += (ppu_ctrl & 0x04u) ? 32u : 1u;
+      return ret;
+    }
+    return 0;
+  }
+  if (addr >= 0x8000u)
+    return prg_rom[addr - 0x8000u];
+  return 0;
+}
+
+void NesEmulator::cpu_write(uint16_t addr, uint8_t val) {
+  if (addr < 0x2000u) {
+    cpu_ram[addr & 0x07FFu] = val;
+    return;
+  }
+  if (addr < 0x4000u) {
+    uint16_t reg = 0x2000u + (addr & 0x07u);
+    if (reg == 0x2000u) {
+      ppu_ctrl = val;
+    } else if (reg == 0x2001u) {
+      ppu_mask = val;
+
+    } else if (reg == 0x2003u) {
+      oam_addr = val;
+    } else if (reg == 0x2004u) {
+      oam[oam_addr++] = val;
+    } else if (reg == 0x2005u) {
+      if (!ppu_addr_latch)
+        ppu_scroll_x = val;
+      else
+        ppu_scroll_y = val;
+      ppu_addr_latch = !ppu_addr_latch;
+    } else if (reg == 0x2006u) {
+      if (!ppu_addr_latch)
+        ppu_vram_addr = (ppu_vram_addr & 0x00FFu) |
+                        (static_cast<uint16_t>(val & 0x3Fu) << 8);
+      else
+        ppu_vram_addr = (ppu_vram_addr & 0xFF00u) | val;
+      ppu_addr_latch = !ppu_addr_latch;
+    } else if (reg == 0x2007u) {
+      ppu_write(ppu_vram_addr, val);
+      ppu_vram_addr += (ppu_ctrl & 0x04u) ? 32u : 1u;
+    }
+    return;
+  }
+  if (addr == 0x4014u) {
+    uint16_t base = static_cast<uint16_t>(val) << 8;
+    for (uint16_t i = 0; i < 256u; i++) {
+      oam[(oam_addr + i) & 0xFFu] = cpu_read(base + i);
+    }
+    cpu_stall += 513u;
+  }
+}
+void NesEmulator::set_zn(uint8_t val) {
+  status = (status & ~0x82u) | (val == 0 ? 0x02u : 0u) | (val & 0x80u);
+}
+void NesEmulator::push8(uint8_t val) {
+  cpu_ram[0x0100u | sp] = val;
+  sp--;
+}
+uint8_t NesEmulator::pop8() {
+  sp++;
+  return cpu_ram[0x0100u | sp];
+}
+uint32_t NesEmulator::step_cpu() {
+  if (cpu_stall > 0u) {
+    cpu_stall--;
+    return 1u;
+  }
+  if (nmi_pending) {
+    nmi_pending = false;
+    push8(static_cast<uint8_t>(pc >> 8));
+    push8(static_cast<uint8_t>(pc & 0xFFu));
+    push8((status | 0x20u) & ~0x10u);
+    status |= 0x04u;
+    pc = static_cast<uint16_t>(prg_rom[0x7FFAu] | (prg_rom[0x7FFBu] << 8));
+    return 7u;
+  }
+  uint8_t op = cpu_read(pc++);
+  auto imm = [&]() -> uint8_t { return cpu_read(pc++); };
+  auto abs16 = [&]() -> uint16_t {
+    uint8_t lo = cpu_read(pc++);
+    uint8_t hi = cpu_read(pc++);
+    return static_cast<uint16_t>(lo | (hi << 8));
+  };
+  switch (op) {
+  case 0xEA:
+    return 2u;
+  case 0x18:
+    status &= ~0x01u;
+    return 2u;
+  case 0x38:
+    status |= 0x01u;
+    return 2u;
+  case 0x78:
+    status |= 0x04u;
+    return 2u;
+  case 0xA9:
+    a = imm();
+    set_zn(a);
+    return 2u;
+  case 0xA5:
+    a = cpu_read(imm());
+    set_zn(a);
+    return 3u;
+  case 0xBD: {
+    uint16_t addr = abs16() + x;
+    a = cpu_read(addr);
+    set_zn(a);
+    return 4u;
+  }
+  case 0xA2:
+    x = imm();
+    set_zn(x);
+    return 2u;
+  case 0xA0:
+    y = imm();
+    set_zn(y);
+    return 2u;
+  case 0x85:
+    cpu_write(imm(), a);
+    return 3u;
+  case 0x8D:
+    cpu_write(abs16(), a);
+    return 4u;
+  case 0x9D:
+    cpu_write(abs16() + x, a);
+    return 5u;
+  case 0x8A:
+    a = x;
+    set_zn(a);
+    return 2u;
+  case 0xAA:
+    x = a;
+    set_zn(x);
+    return 2u;
+  case 0x9A:
+    sp = x;
+    return 2u;
+  case 0xE8:
+    x++;
+    set_zn(x);
+    return 2u;
+  case 0x88:
+    y--;
+    set_zn(y);
+    return 2u;
+  case 0xE6: {
+    uint8_t z = imm();
+    uint8_t v = cpu_read(z) + 1u;
+    cpu_write(z, v);
+    set_zn(v);
+    return 5u;
+  }
+  case 0x0A:
+    status = (status & ~0x01u) | (a >> 7);
+    a <<= 1;
+    set_zn(a);
+    return 2u;
+  case 0x45:
+    a ^= cpu_read(imm());
+    set_zn(a);
+    return 3u;
+  case 0x69: {
+    uint8_t m = imm();
+    uint16_t sum = static_cast<uint16_t>(a) + m + (status & 0x01u);
+    status = (status & ~0x41u) | (sum > 0xFFu ? 0x01u : 0u) |
+             (((~(a ^ m) & (a ^ sum)) & 0x80u) ? 0x40u : 0u);
+    a = static_cast<uint8_t>(sum);
+    set_zn(a);
+    return 2u;
+  }
+  case 0xE0: {
+    uint8_t m = imm();
+    status = (status & ~0x01u) | (x >= m ? 0x01u : 0u);
+    set_zn(static_cast<uint8_t>(x - m));
+    return 2u;
+  }
+  case 0xD0: {
+    int8_t rel = static_cast<int8_t>(imm());
+    if ((status & 0x02u) == 0u) {
+      pc = static_cast<uint16_t>(pc + rel);
+      return 3u;
+    }
+    return 2u;
+  }
+  case 0x4C:
+    pc = abs16();
+    return 3u;
+  case 0x48:
+    push8(a);
+    return 3u;
+  case 0x68:
+    a = pop8();
+    set_zn(a);
+    return 4u;
+  case 0x40: {
+    status = (pop8() & ~0x30u) | 0x20u;
+    uint8_t lo = pop8();
+    uint8_t hi = pop8();
+    pc = static_cast<uint16_t>(lo | (hi << 8));
+    return 6u;
+  }
+  default:
+    return 2u;
+  }
+}
+void NesEmulator::eval_sprites_for_scanline(int32_t next_line) {
+  line_sprite_count = 0;
+  if (next_line < 0 || next_line >= 240)
+    return;
+  for (uint32_t i = 0; i < 64u && line_sprite_count < 8u; i++) {
+    int32_t sy = oam[i * 4u];
+    int32_t diff = next_line - sy;
+    if (diff >= 0 && diff < 8) {
+      line_sprites[line_sprite_count++] =
+          ScanlineSprite{oam[i * 4u + 3u], oam[i * 4u + 1u], oam[i * 4u + 2u],
+                         static_cast<uint8_t>(diff)};
+    }
+  }
+}
+void NesEmulator::step_ppu() {
+  if (scanline >= 0 && scanline < 240 && dot >= 1 && dot <= 256) {
+    uint32_t px = static_cast<uint32_t>(dot - 1);
+    uint32_t py = static_cast<uint32_t>(scanline);
+    uint8_t color_idx = palette_ram[0];
+    if (ppu_mask & 0x08u) {
+      uint32_t sx = (px + ppu_scroll_x) & 0xFFu;
+      uint32_t sy = (py + ppu_scroll_y) % 240u;
+      uint16_t nt_addr =
+          static_cast<uint16_t>(0x2000u + (sy >> 3) * 32u + (sx >> 3));
+      uint8_t tile_id = ppu_read(nt_addr);
+      uint16_t chr_base = static_cast<uint16_t>(tile_id * 16u + (sy & 7u));
+      uint8_t bit = static_cast<uint8_t>(7u - (sx & 7u));
+      uint8_t bg_lo = (chr_rom[chr_base] >> bit) & 1u;
+      uint8_t bg_hi = (chr_rom[chr_base + 8u] >> bit) & 1u;
+      uint8_t bg_pix = static_cast<uint8_t>((bg_hi << 1) | bg_lo);
+      if (bg_pix != 0u) {
+        color_idx = palette_ram[bg_pix];
+      }
+    }
+    if (ppu_mask & 0x10u) {
+      for (uint8_t s = 0; s < line_sprite_count; s++) {
+        const ScanlineSprite &sp_item = line_sprites[s];
+        int32_t dx = static_cast<int32_t>(px) - sp_item.x;
+        if (dx >= 0 && dx < 8) {
+          uint16_t chr_base =
+              static_cast<uint16_t>(sp_item.tile * 16u + sp_item.row);
+          uint8_t bit = static_cast<uint8_t>(7 - dx);
+          uint8_t sp_lo = (chr_rom[chr_base] >> bit) & 1u;
+          uint8_t sp_hi = (chr_rom[chr_base + 8u] >> bit) & 1u;
+          uint8_t sp_pix = static_cast<uint8_t>((sp_hi << 1) | sp_lo);
+          if (sp_pix != 0u) {
+            color_idx = palette_ram[16u + ((sp_item.attr & 3u) << 2) + sp_pix];
+            break;
+          }
+        }
+      }
+    }
+    framebuffer[py * 256u + px] = color_idx;
+  }
+  if (dot == 257 && scanline < 239) {
+    eval_sprites_for_scanline(scanline + 1);
+  }
+  if (scanline == 241 && dot == 1) {
+    ppu_status |= 0x80u;
+    if (ppu_ctrl & 0x80u) {
+      nmi_pending = true;
+    }
+  }
+  if (scanline == 261 && dot == 1) {
+    ppu_status &= ~0x80u;
+  }
+  dot++;
+  if (dot >= 341) {
+    dot = 0;
+    scanline++;
+    if (scanline >= 262) {
+      scanline = 0;
+      frame_count++;
+    }
+  }
+}
+void NesEmulator::run(int iteration_id) {
+  uint8_t seed =
+      static_cast<uint8_t>((Helper::next_int(255) + iteration_id) & 0xFF);
+  reset_hardware(seed);
+  while (frame_count < target_frames) {
+    uint32_t cycles = step_cpu();
+    uint32_t ppu_ticks = cycles * 3u;
+    for (uint32_t t = 0; t < ppu_ticks; t++) {
+      step_ppu();
+    }
+  }
+  uint32_t hash = 2166136261u ^ a ^ (static_cast<uint32_t>(x) << 8) ^
+                  (static_cast<uint32_t>(pc) << 16);
+  for (uint32_t i = 0; i < framebuffer.size(); i += 4u) {
+    uint32_t packed = static_cast<uint32_t>(framebuffer[i]) |
+                      (static_cast<uint32_t>(framebuffer[i + 1u]) << 8) |
+                      (static_cast<uint32_t>(framebuffer[i + 2u]) << 16) |
+                      (static_cast<uint32_t>(framebuffer[i + 3u]) << 24);
+    hash = (hash ^ packed) * 16777619u;
+  }
+  result += hash;
+}
+uint32_t NesEmulator::checksum() { return result; }
+
+class BinaryStructPackUnpack : public Benchmark {
+private:
+  struct Record {
+    uint64_t timestamp_ns;
+    uint32_t session_id;
+    int32_t delta_x;
+    int32_t delta_y;
+    uint16_t flags;
+    uint8_t channel;
+    uint8_t payload_len;
+    uint8_t payload[16];
+  };
+
+  uint32_t result;
+  uint32_t amount;
+  std::vector<Record> src_records;
+  std::vector<Record> dst_records;
+  std::vector<uint8_t> wire_buf;
+
+public:
+  BinaryStructPackUnpack();
+  std::string name() const override;
+  void prepare() override;
+  void run(int iteration_id) override;
+  uint32_t checksum() override;
+
+private:
+  static inline void write_be16(uint8_t *p, uint16_t v) {
+    p[0] = static_cast<uint8_t>(v >> 8);
+    p[1] = static_cast<uint8_t>(v);
+  }
+  static inline void write_be32(uint8_t *p, uint32_t v) {
+    p[0] = static_cast<uint8_t>(v >> 24);
+    p[1] = static_cast<uint8_t>(v >> 16);
+    p[2] = static_cast<uint8_t>(v >> 8);
+    p[3] = static_cast<uint8_t>(v);
+  }
+  static inline void write_be64(uint8_t *p, uint64_t v) {
+    write_be32(p, static_cast<uint32_t>(v >> 32));
+    write_be32(p + 4, static_cast<uint32_t>(v));
+  }
+
+  static inline uint16_t read_be16(const uint8_t *p) {
+    return static_cast<uint16_t>((static_cast<uint16_t>(p[0]) << 8) |
+                                 static_cast<uint16_t>(p[1]));
+  }
+  static inline uint32_t read_be32(const uint8_t *p) {
+    return (static_cast<uint32_t>(p[0]) << 24) |
+           (static_cast<uint32_t>(p[1]) << 16) |
+           (static_cast<uint32_t>(p[2]) << 8) | static_cast<uint32_t>(p[3]);
+  }
+  static inline uint64_t read_be64(const uint8_t *p) {
+    return (static_cast<uint64_t>(read_be32(p)) << 32) |
+           static_cast<uint64_t>(read_be32(p + 4));
+  }
+
+  size_t pack_records();
+  uint32_t unpack_records(size_t total_bytes);
+};
+
+BinaryStructPackUnpack::BinaryStructPackUnpack() : result(0), amount(0) {}
+
+std::string BinaryStructPackUnpack::name() const {
+  return "Core::Encoding::BinaryStructPackUnpack";
+}
+
+void BinaryStructPackUnpack::prepare() {
+  amount = static_cast<uint32_t>(config_val("amount"));
+  if (amount < 100u)
+    amount = 200000u;
+
+  src_records.resize(amount);
+  dst_records.resize(amount);
+  wire_buf.resize(static_cast<size_t>(amount) * 44u);
+}
+
+size_t BinaryStructPackUnpack::pack_records() {
+  uint8_t *out = wire_buf.data();
+  size_t offset = 0;
+
+  for (uint32_t i = 0; i < amount; i++) {
+    const Record &r = src_records[i];
+    write_be16(out + offset, 0xCAFEu);
+    write_be64(out + offset + 2, r.timestamp_ns);
+    write_be32(out + offset + 10, r.session_id);
+    write_be32(out + offset + 14, static_cast<uint32_t>(r.delta_x));
+    write_be32(out + offset + 18, static_cast<uint32_t>(r.delta_y));
+    write_be16(out + offset + 22, r.flags);
+    out[offset + 24] = r.channel;
+    out[offset + 25] = r.payload_len;
+    offset += 26u;
+
+    if (r.payload_len > 0u) {
+      std::memcpy(out + offset, r.payload, r.payload_len);
+      offset += r.payload_len;
+    }
+  }
+  return offset;
+}
+
+uint32_t BinaryStructPackUnpack::unpack_records(size_t total_bytes) {
+  const uint8_t *in = wire_buf.data();
+  size_t offset = 0;
+  uint32_t decoded = 0;
+
+  while (offset + 26u <= total_bytes && decoded < amount) {
+    uint16_t magic = read_be16(in + offset);
+    if (magic != 0xCAFEu)
+      break;
+
+    uint8_t plen = in[offset + 25];
+    if (plen > 16u || offset + 26u + plen > total_bytes)
+      break;
+
+    Record &r = dst_records[decoded];
+    r.timestamp_ns = read_be64(in + offset + 2);
+    r.session_id = read_be32(in + offset + 10);
+    r.delta_x = static_cast<int32_t>(read_be32(in + offset + 14));
+    r.delta_y = static_cast<int32_t>(read_be32(in + offset + 18));
+    r.flags = read_be16(in + offset + 22);
+    r.channel = in[offset + 24];
+    r.payload_len = plen;
+    offset += 26u;
+
+    if (plen > 0u) {
+      std::memcpy(r.payload, in + offset, plen);
+      offset += plen;
+    }
+    decoded++;
+  }
+  return decoded;
+}
+
+void BinaryStructPackUnpack::run(int iteration_id) {
+  uint64_t ts =
+      1700000000000000000ULL + static_cast<uint64_t>(iteration_id) * 1000ULL;
+
+  for (uint32_t i = 0; i < amount; i++) {
+    Record &r = src_records[i];
+    ts += static_cast<uint64_t>(Helper::next_int(500) + 1);
+    r.timestamp_ns = ts;
+    r.session_id =
+        static_cast<uint32_t>(Helper::next_int(1000000)) ^ (i * 2654435761u);
+    r.delta_x = Helper::next_int(2001) - 1000;
+    r.delta_y = Helper::next_int(2001) - 1000;
+    r.flags = static_cast<uint16_t>(Helper::next_int(65536));
+    r.channel = static_cast<uint8_t>(i & 15u);
+    r.payload_len = static_cast<uint8_t>(i % 17u);
+    for (uint8_t b = 0; b < r.payload_len; b++) {
+      r.payload[b] =
+          static_cast<uint8_t>((r.session_id >> (b & 15u)) ^ (b * 37u));
+    }
+  }
+
+  size_t packed_bytes = pack_records();
+  uint32_t decoded = unpack_records(packed_bytes);
+
+  uint32_t hash = decoded ^ static_cast<uint32_t>(packed_bytes);
+  for (uint32_t i = 0; i < decoded; i += 32u) {
+    const Record &r = dst_records[i];
+    hash = (hash * 16777619u) ^ static_cast<uint32_t>(r.timestamp_ns) ^
+           r.session_id ^ static_cast<uint32_t>(r.delta_x + r.delta_y) ^
+           r.flags;
+    if (r.payload_len > 0u) {
+      hash ^= r.payload[r.payload_len - 1u];
+    }
+  }
+  result += hash;
+}
+
+uint32_t BinaryStructPackUnpack::checksum() { return result; }
+
+class ContendedSharedMap : public Benchmark {
+private:
+  static constexpr uint32_t NUM_SHARDS = 4;
+  static constexpr uint32_t SHARD_CAP = 4096;
+
+  struct Entry {
+    uint32_t key;
+    uint32_t value;
+    uint8_t occupied;
+  };
+
+  struct alignas(64) Shard {
+    mutable std::shared_mutex mtx;
+    std::vector<Entry> table;
+  };
+
+  struct Op {
+    uint32_t key;
+    uint32_t val;
+    uint8_t is_write;
+  };
+
+  uint32_t result;
+  uint32_t num_threads;
+  uint32_t ops_per_thread;
+  std::array<Shard, NUM_SHARDS> shards;
+  std::vector<std::vector<Op>> thread_ops;
+  std::vector<uint32_t> thread_read_sums;
+
+  std::vector<std::thread> workers;
+  std::mutex sync_mtx;
+  std::condition_variable cv_start;
+  std::condition_variable cv_done;
+  uint32_t generation;
+  uint32_t active_workers;
+  bool stop_pool;
+
+public:
+  ContendedSharedMap();
+  ~ContendedSharedMap() override;
+  std::string name() const override;
+  void prepare() override;
+  void run(int iteration_id) override;
+  uint32_t checksum() override;
+
+private:
+  void shutdown_pool();
+  void worker_loop(uint32_t tid);
+  static void shard_upsert(Shard &s, uint32_t key, uint32_t val);
+  static uint32_t shard_find(const Shard &s, uint32_t key);
+};
+
+ContendedSharedMap::ContendedSharedMap()
+    : result(0), num_threads(0), ops_per_thread(0), generation(0),
+      active_workers(0), stop_pool(false) {}
+
+ContendedSharedMap::~ContendedSharedMap() { shutdown_pool(); }
+
+std::string ContendedSharedMap::name() const {
+  return "Core::Concurrency::ContendedSharedMap";
+}
+
+void ContendedSharedMap::shutdown_pool() {
+  if (workers.empty())
+    return;
+  {
+    std::lock_guard<std::mutex> lk(sync_mtx);
+    stop_pool = true;
+  }
+  cv_start.notify_all();
+  for (auto &w : workers) {
+    if (w.joinable())
+      w.join();
+  }
+  workers.clear();
+  stop_pool = false;
+}
+
+void ContendedSharedMap::prepare() {
+  shutdown_pool();
+
+  num_threads = static_cast<uint32_t>(config_val("threads"));
+  ops_per_thread = static_cast<uint32_t>(config_val("ops"));
+  if (num_threads < 2u)
+    num_threads = 8u;
+  if (ops_per_thread < 100u)
+    ops_per_thread = 60000u;
+
+  for (uint32_t s = 0; s < NUM_SHARDS; s++) {
+    shards[s].table.assign(SHARD_CAP, Entry{0, 0, 0});
+  }
+
+  thread_ops.resize(num_threads);
+  for (uint32_t t = 0; t < num_threads; t++) {
+    thread_ops[t].resize(ops_per_thread);
+  }
+  thread_read_sums.assign(num_threads, 0);
+
+  generation = 0;
+  active_workers = 0;
+  stop_pool = false;
+
+  workers.reserve(num_threads);
+  for (uint32_t t = 0; t < num_threads; t++) {
+    workers.emplace_back(&ContendedSharedMap::worker_loop, this, t);
+  }
+}
+
+uint32_t ContendedSharedMap::shard_find(const Shard &s, uint32_t key) {
+  std::shared_lock<std::shared_mutex> lock(s.mtx);
+  uint32_t idx = (key * 2654435761u) & (SHARD_CAP - 1u);
+  for (uint32_t probe = 0; probe < 32u; probe++) {
+    const Entry &e = s.table[(idx + probe) & (SHARD_CAP - 1u)];
+    if (!e.occupied)
+      return 0;
+    if (e.key == key)
+      return e.value;
+  }
+  return 0;
+}
+
+void ContendedSharedMap::worker_loop(uint32_t tid) {
+  uint32_t local_gen = 0;
+  while (true) {
+    {
+      std::unique_lock<std::mutex> lk(sync_mtx);
+      cv_start.wait(lk, [&] { return stop_pool || generation != local_gen; });
+      if (stop_pool)
+        return;
+      local_gen = generation;
+    }
+
+    uint32_t local_acc = 0;
+    const auto &ops = thread_ops[tid];
+    for (uint32_t i = 0; i < ops_per_thread; i++) {
+      const Op &op = ops[i];
+      Shard &sh = shards[op.key & (NUM_SHARDS - 1u)];
+      if (op.is_write) {
+        shard_upsert(sh, op.key, op.val);
+      } else {
+        local_acc += (shard_find(sh, op.key) | 1u);
+      }
+    }
+    thread_read_sums[tid] = local_acc;
+
+    {
+      std::lock_guard<std::mutex> lk(sync_mtx);
+      active_workers--;
+      if (active_workers == 0u) {
+        cv_done.notify_one();
+      }
+    }
+  }
+}
+
+void ContendedSharedMap::shard_upsert(Shard &s, uint32_t key, uint32_t val) {
+  std::unique_lock<std::shared_mutex> lock(s.mtx);
+  uint32_t idx = (key * 2654435761u) & (SHARD_CAP - 1u);
+  for (uint32_t probe = 0; probe < 32u; probe++) {
+    Entry &e = s.table[(idx + probe) & (SHARD_CAP - 1u)];
+    if (!e.occupied || e.key == key) {
+      e.key = key;
+      e.value = val;
+      e.occupied = 1;
+      return;
+    }
+  }
+}
+
+void ContendedSharedMap::run(int iteration_id) {
+  (void)iteration_id;
+
+  for (uint32_t s = 0; s < NUM_SHARDS; s++) {
+    std::fill(shards[s].table.begin(), shards[s].table.end(), Entry{0, 0, 0});
+    for (uint32_t k = 1; k <= 1024u; k++) {
+      uint32_t key = (k << 2) | s;
+      shard_upsert(shards[s], key, key ^ 0x55AA55AAu);
+    }
+  }
+
+  for (uint32_t t = 0; t < num_threads; t++) {
+    for (uint32_t i = 0; i < ops_per_thread; i++) {
+      uint32_t key = static_cast<uint32_t>(Helper::next_int(8192)) + 1u;
+      uint32_t val = static_cast<uint32_t>(Helper::next_int(1000000)) + t;
+      uint8_t is_write = (Helper::next_int(100) < 20) ? 1u : 0u;
+      if (is_write) {
+        uint32_t shard_bits = key & (NUM_SHARDS - 1u);
+        uint32_t bucket_id = (key >> 2) % 256u;
+        key = ((bucket_id * num_threads + t + 1025u) << 2) | shard_bits;
+      }
+      thread_ops[t][i] = Op{key, val, is_write};
+    }
+  }
+
+  {
+    std::lock_guard<std::mutex> lk(sync_mtx);
+    active_workers = num_threads;
+    generation++;
+  }
+  cv_start.notify_all();
+
+  {
+    std::unique_lock<std::mutex> lk(sync_mtx);
+    cv_done.wait(lk, [&] { return active_workers == 0u; });
+  }
+
+  uint32_t table_hash = 0;
+  for (uint32_t s = 0; s < NUM_SHARDS; s++) {
+    for (uint32_t i = 0; i < SHARD_CAP; i++) {
+      const Entry &e = shards[s].table[i];
+      if (e.occupied) {
+        uint32_t entry_mix = (e.key * 2654435761u) ^ (e.value * 2246822519u);
+        entry_mix ^= entry_mix >> 16;
+        table_hash += entry_mix;
+      }
+    }
+  }
+
+  uint32_t read_check = 0;
+  for (uint32_t t = 0; t < num_threads; t++) {
+    read_check |= (thread_read_sums[t] != 0u ? (1u << (t & 31u)) : 0u);
+  }
+
+  result += table_hash ^ read_check;
+}
+
+uint32_t ContendedSharedMap::checksum() { return result; }
+
+class BspTraversalClip : public Benchmark {
+private:
+  using fixed_t = int32_t;
+  static constexpr int32_t FRACBITS = 16;
+  static constexpr fixed_t FRACUNIT = 1 << FRACBITS;
+  static constexpr int32_t SCREEN_W = 320;
+  static constexpr int32_t SCREEN_H = 200;
+  static constexpr int32_t HALF_W = SCREEN_W / 2;
+  static constexpr int32_t HALF_H = SCREEN_H / 2;
+
+  struct Sector {
+    fixed_t floor_h;
+    fixed_t ceil_h;
+    uint8_t light;
+  };
+
+  struct Seg {
+    fixed_t x1, y1, x2, y2;
+    int32_t front_sector;
+    int32_t back_sector;
+  };
+
+  struct BspNode {
+    fixed_t x, y, dx, dy;
+    fixed_t bbox[2][4];
+    int32_t children[2];
+  };
+
+  struct Subsector {
+    uint32_t first_seg;
+    uint32_t num_segs;
+  };
+
+  struct ClipRange {
+    int32_t first;
+    int32_t last;
+  };
+
+  uint32_t result;
+  uint32_t num_views;
+
+  std::array<fixed_t, 1024> fine_sin;
+  std::array<fixed_t, 1024> fine_cos;
+
+  std::vector<Sector> sectors;
+  std::vector<Seg> segs;
+  std::vector<BspNode> nodes;
+  std::vector<Subsector> subsectors;
+
+  std::array<ClipRange, 128> solidsegs;
+  int32_t solid_count;
+  std::array<int16_t, SCREEN_W> ceilingclip;
+  std::array<int16_t, SCREEN_W> floorclip;
+
+  fixed_t view_x, view_y, view_z;
+  fixed_t view_sin, view_cos;
+  uint32_t frame_hash;
+  uint32_t visible_cols;
+
+public:
+  BspTraversalClip();
+  std::string name() const override;
+  void prepare() override;
+  void run(int iteration_id) override;
+  uint32_t checksum() override;
+
+private:
+  void init_trig_tables();
+  void build_procedural_map();
+  int32_t build_bsp_recursive(std::vector<Seg> &work_segs, int depth);
+  void render_bsp_node(int32_t bsp_num);
+  bool check_bbox(const fixed_t box[4]) const;
+  void process_subsector(uint32_t ssec_idx);
+  void project_seg(const Seg &seg);
+  void clip_solid_wall(int32_t first, int32_t last, const Seg &seg,
+                       fixed_t dist_start, fixed_t dist_end);
+  void clip_pass_wall(int32_t first, int32_t last, const Seg &seg,
+                      fixed_t dist_start, fixed_t dist_end);
+  void emit_column_span(int32_t x, int32_t y1, int32_t y2, uint8_t light);
+};
+
+BspTraversalClip::BspTraversalClip()
+    : result(0), num_views(0), solid_count(0), view_x(0), view_y(0),
+      view_z(41 * FRACUNIT), view_sin(0), view_cos(FRACUNIT), frame_hash(0),
+      visible_cols(0) {}
+
+std::string BspTraversalClip::name() const {
+  return "Core::Doom::BspTraversalClip";
+}
+
+void BspTraversalClip::init_trig_tables() {
+  constexpr double PI = 3.14159265358979323846;
+  for (int i = 0; i < 1024; i++) {
+    double rad = (static_cast<double>(i) * 2.0 * PI) / 1024.0;
+    fine_sin[i] = static_cast<fixed_t>(std::sin(rad) * FRACUNIT);
+    fine_cos[i] = static_cast<fixed_t>(std::cos(rad) * FRACUNIT);
+  }
+}
+
+void BspTraversalClip::build_procedural_map() {
+  sectors.clear();
+  segs.clear();
+  nodes.clear();
+  subsectors.clear();
+
+  constexpr int GRID = 8;
+  constexpr fixed_t CELL = 256 * FRACUNIT;
+
+  for (int gy = 0; gy < GRID; gy++) {
+    for (int gx = 0; gx < GRID; gx++) {
+      int idx = gy * GRID + gx;
+      fixed_t fh = ((gx + gy) % 4) * 16 * FRACUNIT;
+      fixed_t ch = (128 + ((gx * 3 + gy) % 4) * 24) * FRACUNIT;
+      uint8_t light = static_cast<uint8_t>(112 + ((idx * 19) & 127));
+      sectors.push_back(Sector{fh, ch, light});
+    }
+  }
+
+  std::vector<Seg> raw_segs;
+  raw_segs.reserve(GRID * GRID * 4);
+
+  for (int gy = 0; gy < GRID; gy++) {
+    for (int gx = 0; gx < GRID; gx++) {
+      int sec = gy * GRID + gx;
+      fixed_t x0 = gx * CELL;
+      fixed_t y0 = gy * CELL;
+      fixed_t x1 = x0 + CELL;
+      fixed_t y1 = y0 + CELL;
+
+      int n_sec = (gy + 1 < GRID) ? ((gy + 1) * GRID + gx) : -1;
+      raw_segs.push_back(Seg{x0, y1, x1, y1, sec, n_sec});
+      int s_sec = (gy > 0) ? ((gy - 1) * GRID + gx) : -1;
+      raw_segs.push_back(Seg{x1, y0, x0, y0, sec, s_sec});
+      int e_sec = (gx + 1 < GRID) ? (gy * GRID + (gx + 1)) : -1;
+      raw_segs.push_back(Seg{x1, y1, x1, y0, sec, e_sec});
+      int w_sec = (gx > 0) ? (gy * GRID + (gx - 1)) : -1;
+      raw_segs.push_back(Seg{x0, y0, x0, y1, sec, w_sec});
+    }
+  }
+
+  build_bsp_recursive(raw_segs, 0);
+}
+
+int32_t BspTraversalClip::build_bsp_recursive(std::vector<Seg> &work_segs,
+                                              int depth) {
+  if (work_segs.size() <= 4u || depth >= 10) {
+    uint32_t first = static_cast<uint32_t>(segs.size());
+    segs.insert(segs.end(), work_segs.begin(), work_segs.end());
+    int32_t ssec_id = static_cast<int32_t>(subsectors.size());
+    subsectors.push_back(
+        Subsector{first, static_cast<uint32_t>(work_segs.size())});
+    return ~ssec_id;
+  }
+
+  bool split_x = (depth & 1) == 0;
+  fixed_t split_val = 0;
+  for (const Seg &s : work_segs) {
+    split_val += split_x ? ((s.x1 + s.x2) >> 1) : ((s.y1 + s.y2) >> 1);
+  }
+  split_val /= static_cast<fixed_t>(work_segs.size());
+
+  std::vector<Seg> front_list, back_list;
+  front_list.reserve(work_segs.size());
+  back_list.reserve(work_segs.size());
+
+  for (const Seg &s : work_segs) {
+    fixed_t mid = split_x ? ((s.x1 + s.x2) >> 1) : ((s.y1 + s.y2) >> 1);
+    if (mid >= split_val)
+      front_list.push_back(s);
+    else
+      back_list.push_back(s);
+  }
+
+  if (front_list.empty() || back_list.empty()) {
+    uint32_t first = static_cast<uint32_t>(segs.size());
+    segs.insert(segs.end(), work_segs.begin(), work_segs.end());
+    int32_t ssec_id = static_cast<int32_t>(subsectors.size());
+    subsectors.push_back(
+        Subsector{first, static_cast<uint32_t>(work_segs.size())});
+    return ~ssec_id;
+  }
+
+  auto compute_bbox = [](const std::vector<Seg> &list, fixed_t box[4]) {
+    box[0] = INT32_MIN;
+    box[1] = INT32_MAX;
+    box[2] = INT32_MAX;
+    box[3] = INT32_MIN;
+    for (const Seg &s : list) {
+      box[0] = std::max({box[0], s.y1, s.y2});
+      box[1] = std::min({box[1], s.y1, s.y2});
+      box[2] = std::min({box[2], s.x1, s.x2});
+      box[3] = std::max({box[3], s.x1, s.x2});
+    }
+  };
+
+  int32_t node_idx = static_cast<int32_t>(nodes.size());
+  nodes.emplace_back();
+
+  compute_bbox(front_list, nodes[node_idx].bbox[0]);
+  compute_bbox(back_list, nodes[node_idx].bbox[1]);
+
+  if (split_x) {
+    nodes[node_idx].x = split_val;
+    nodes[node_idx].y = 0;
+    nodes[node_idx].dx = 0;
+    nodes[node_idx].dy = FRACUNIT;
+  } else {
+    nodes[node_idx].x = 0;
+    nodes[node_idx].y = split_val;
+    nodes[node_idx].dx = FRACUNIT;
+    nodes[node_idx].dy = 0;
+  }
+
+  int32_t c0 = build_bsp_recursive(front_list, depth + 1);
+  int32_t c1 = build_bsp_recursive(back_list, depth + 1);
+  nodes[node_idx].children[0] = c0;
+  nodes[node_idx].children[1] = c1;
+  return node_idx;
+}
+
+void BspTraversalClip::prepare() {
+  num_views = static_cast<uint32_t>(config_val("views"));
+  if (num_views == 0u)
+    num_views = 180u;
+
+  init_trig_tables();
+  build_procedural_map();
+}
+
+bool BspTraversalClip::check_bbox(const fixed_t box[4]) const {
+  if (solid_count == 1 && solidsegs[0].first == 0 &&
+      solidsegs[0].last == SCREEN_W - 1)
+    return false;
+
+  fixed_t corners[4][2] = {
+      {box[2], box[0]}, {box[3], box[0]}, {box[2], box[1]}, {box[3], box[1]}};
+
+  int32_t min_x = SCREEN_W;
+  int32_t max_x = -1;
+  bool any_in_front = false;
+
+  for (auto &c : corners) {
+    int64_t dx = c[0] - view_x;
+    int64_t dy = c[1] - view_y;
+    fixed_t tz =
+        static_cast<fixed_t>((dx * view_cos + dy * view_sin) >> FRACBITS);
+    fixed_t tx =
+        static_cast<fixed_t>((dx * view_sin - dy * view_cos) >> FRACBITS);
+
+    if (tz > (4 * FRACUNIT)) {
+      any_in_front = true;
+      int32_t sx = HALF_W + static_cast<int32_t>(
+                                (static_cast<int64_t>(tx) * HALF_W) / tz);
+      min_x = std::min(min_x, sx);
+      max_x = std::max(max_x, sx);
+    } else {
+      min_x = 0;
+      max_x = SCREEN_W - 1;
+    }
+  }
+
+  if (!any_in_front || max_x < 0 || min_x >= SCREEN_W)
+    return false;
+
+  min_x = std::max(0, min_x);
+  max_x = std::min(SCREEN_W - 1, max_x);
+
+  for (int32_t i = 0; i < solid_count; i++) {
+    if (solidsegs[i].first <= min_x && solidsegs[i].last >= max_x)
+      return false;
+  }
+  return true;
+}
+
+void BspTraversalClip::emit_column_span(int32_t x, int32_t y1, int32_t y2,
+                                        uint8_t light) {
+  if (y1 <= y2) {
+    visible_cols++;
+    uint32_t v = static_cast<uint32_t>((x << 16) ^ (y1 << 8) ^ y2 ^ light);
+    frame_hash = (frame_hash * 16777619u) ^ v;
+  }
+}
+
+void BspTraversalClip::clip_solid_wall(int32_t first, int32_t last,
+                                       const Seg &seg, fixed_t dist_start,
+                                       fixed_t dist_end) {
+  const Sector &front = sectors[seg.front_sector];
+  int32_t span = std::max(1, last - first);
+
+  auto draw_unoccluded = [&](int32_t x1, int32_t x2) {
+    for (int32_t x = x1; x <= x2; x++) {
+      if (ceilingclip[x] >= floorclip[x])
+        continue;
+      int64_t t = x - first;
+      fixed_t dist = dist_start +
+                     static_cast<fixed_t>(((dist_end - dist_start) * t) / span);
+      dist = std::max(dist, 8 * FRACUNIT);
+
+      int32_t top =
+          HALF_H -
+          static_cast<int32_t>(
+              (static_cast<int64_t>(front.ceil_h - view_z) * HALF_W) / dist);
+      int32_t bot =
+          HALF_H -
+          static_cast<int32_t>(
+              (static_cast<int64_t>(front.floor_h - view_z) * HALF_W) / dist);
+
+      int32_t y1 = std::max<int32_t>(ceilingclip[x] + 1, top);
+      int32_t y2 = std::min<int32_t>(floorclip[x] - 1, bot);
+      emit_column_span(x, y1, y2, front.light);
+      ceilingclip[x] = SCREEN_H;
+      floorclip[x] = -1;
+    }
+  };
+
+  int32_t idx = 0;
+  while (idx < solid_count && solidsegs[idx].last < first - 1)
+    idx++;
+  if (idx == solid_count || first < solidsegs[idx].first) {
+    if (idx == solid_count || last < solidsegs[idx].first - 1) {
+      draw_unoccluded(first, last);
+      if (solid_count < 127) {
+        for (int32_t j = solid_count; j > idx; j--)
+          solidsegs[j] = solidsegs[j - 1];
+        solidsegs[idx] = ClipRange{first, last};
+        solid_count++;
+      }
+      return;
+    }
+    draw_unoccluded(first, solidsegs[idx].first - 1);
+    solidsegs[idx].first = first;
+  }
+  if (last <= solidsegs[idx].last)
+    return;
+  int32_t next = idx;
+  while (next + 1 < solid_count && last >= solidsegs[next + 1].first - 1) {
+    draw_unoccluded(solidsegs[next].last + 1, solidsegs[next + 1].first - 1);
+    next++;
+    if (last <= solidsegs[next].last) {
+      solidsegs[idx].last = solidsegs[next].last;
+      int32_t shift = next - idx;
+      for (int32_t j = idx + 1; j + shift < solid_count; j++)
+        solidsegs[j] = solidsegs[j + shift];
+      solid_count -= shift;
+      return;
+    }
+  }
+  draw_unoccluded(solidsegs[next].last + 1, last);
+  solidsegs[idx].last = last;
+  if (next > idx) {
+    int32_t shift = next - idx;
+    for (int32_t j = idx + 1; j + shift < solid_count; j++)
+      solidsegs[j] = solidsegs[j + shift];
+    solid_count -= shift;
+  }
+}
+void BspTraversalClip::clip_pass_wall(int32_t first, int32_t last,
+                                      const Seg &seg, fixed_t dist_start,
+                                      fixed_t dist_end) {
+  const Sector &front = sectors[seg.front_sector];
+  const Sector &back = sectors[seg.back_sector];
+  int32_t span = std::max(1, last - first);
+  for (int32_t x = first; x <= last; x++) {
+    if (ceilingclip[x] >= floorclip[x])
+      continue;
+    bool blocked = false;
+    for (int32_t s = 0; s < solid_count; s++) {
+      if (solidsegs[s].first <= x && x <= solidsegs[s].last) {
+        blocked = true;
+        break;
+      }
+    }
+    if (blocked)
+      continue;
+    int64_t t = x - first;
+    fixed_t dist =
+        dist_start + static_cast<fixed_t>(((dist_end - dist_start) * t) / span);
+    dist = std::max(dist, 8 * FRACUNIT);
+    if (back.ceil_h < front.ceil_h) {
+      int32_t top =
+          HALF_H -
+          static_cast<int32_t>(
+              (static_cast<int64_t>(front.ceil_h - view_z) * HALF_W) / dist);
+      int32_t bot =
+          HALF_H -
+          static_cast<int32_t>(
+              (static_cast<int64_t>(back.ceil_h - view_z) * HALF_W) / dist);
+      int32_t y1 = std::max<int32_t>(ceilingclip[x] + 1, top);
+      int32_t y2 = std::min<int32_t>(floorclip[x] - 1, bot);
+      emit_column_span(x, y1, y2, front.light);
+      if (bot > ceilingclip[x])
+        ceilingclip[x] = static_cast<int16_t>(std::min<int32_t>(SCREEN_H, bot));
+    }
+    if (back.floor_h > front.floor_h) {
+      int32_t top =
+          HALF_H -
+          static_cast<int32_t>(
+              (static_cast<int64_t>(back.floor_h - view_z) * HALF_W) / dist);
+      int32_t bot =
+          HALF_H -
+          static_cast<int32_t>(
+              (static_cast<int64_t>(front.floor_h - view_z) * HALF_W) / dist);
+      int32_t y1 = std::max<int32_t>(ceilingclip[x] + 1, top);
+      int32_t y2 = std::min<int32_t>(floorclip[x] - 1, bot);
+      emit_column_span(x, y1, y2, front.light);
+      if (top < floorclip[x])
+        floorclip[x] = static_cast<int16_t>(std::max<int32_t>(-1, top));
+    }
+  }
+}
+void BspTraversalClip::project_seg(const Seg &seg) {
+  int64_t dx1 = seg.x1 - view_x;
+  int64_t dy1 = seg.y1 - view_y;
+  int64_t dx2 = seg.x2 - view_x;
+  int64_t dy2 = seg.y2 - view_y;
+  if ((dx1 * (seg.y2 - seg.y1) - dy1 * (seg.x2 - seg.x1)) <= 0)
+    return;
+  fixed_t tz1 =
+      static_cast<fixed_t>((dx1 * view_cos + dy1 * view_sin) >> FRACBITS);
+  fixed_t tx1 =
+      static_cast<fixed_t>((dx1 * view_sin - dy1 * view_cos) >> FRACBITS);
+  fixed_t tz2 =
+      static_cast<fixed_t>((dx2 * view_cos + dy2 * view_sin) >> FRACBITS);
+  fixed_t tx2 =
+      static_cast<fixed_t>((dx2 * view_sin - dy2 * view_cos) >> FRACBITS);
+  constexpr fixed_t NEAR_Z = 4 * FRACUNIT;
+  if (tz1 < NEAR_Z && tz2 < NEAR_Z)
+    return;
+  if (tz1 < NEAR_Z) {
+    tx1 += static_cast<fixed_t>(
+        (static_cast<int64_t>(tx2 - tx1) * (NEAR_Z - tz1)) / (tz2 - tz1));
+    tz1 = NEAR_Z;
+  } else if (tz2 < NEAR_Z) {
+    tx2 += static_cast<fixed_t>(
+        (static_cast<int64_t>(tx1 - tx2) * (NEAR_Z - tz2)) / (tz1 - tz2));
+    tz2 = NEAR_Z;
+  }
+  int32_t sx1 =
+      HALF_W + static_cast<int32_t>((static_cast<int64_t>(tx1) * HALF_W) / tz1);
+  int32_t sx2 =
+      HALF_W + static_cast<int32_t>((static_cast<int64_t>(tx2) * HALF_W) / tz2);
+  if (sx1 > sx2) {
+    std::swap(sx1, sx2);
+    std::swap(tz1, tz2);
+  }
+  if (sx2 < 0 || sx1 >= SCREEN_W)
+    return;
+  int32_t first = std::max(0, sx1);
+  int32_t last = std::min(SCREEN_W - 1, sx2);
+  if (seg.back_sector < 0) {
+    clip_solid_wall(first, last, seg, tz1, tz2);
+  } else {
+    clip_pass_wall(first, last, seg, tz1, tz2);
+  }
+}
+void BspTraversalClip::process_subsector(uint32_t ssec_idx) {
+  const Subsector &ss = subsectors[ssec_idx];
+  for (uint32_t i = 0; i < ss.num_segs; i++) {
+    project_seg(segs[ss.first_seg + i]);
+  }
+}
+void BspTraversalClip::render_bsp_node(int32_t bsp_num) {
+  if (bsp_num < 0) {
+    process_subsector(static_cast<uint32_t>(~bsp_num));
+    return;
+  }
+  const BspNode &node = nodes[bsp_num];
+  int64_t side_val = static_cast<int64_t>(view_x - node.x) * (node.dy >> 8) -
+                     static_cast<int64_t>(view_y - node.y) * (node.dx >> 8);
+  int side = (side_val < 0) ? 1 : 0;
+  render_bsp_node(node.children[side]);
+  if (check_bbox(node.bbox[side ^ 1])) {
+    render_bsp_node(node.children[side ^ 1]);
+  }
+}
+void BspTraversalClip::run(int iteration_id) {
+  int32_t root_node = static_cast<int32_t>(nodes.size()) - 1;
+  uint32_t total_hash = 0;
+  for (uint32_t v = 0; v < num_views; v++) {
+    uint32_t step = v + static_cast<uint32_t>(iteration_id) * 7u;
+    uint32_t angle_idx = (step * 13u) & 1023u;
+    view_sin = fine_sin[angle_idx];
+    view_cos = fine_cos[angle_idx];
+    view_x = ((256 + ((step * 37) % 1536)) * FRACUNIT);
+    view_y = ((256 + ((step * 53) % 1536)) * FRACUNIT);
+    int gx = std::clamp(view_x / (256 * FRACUNIT), 0, 7);
+    int gy = std::clamp(view_y / (256 * FRACUNIT), 0, 7);
+    view_z = sectors[gy * 8 + gx].floor_h + 41 * FRACUNIT;
+    solid_count = 0;
+    ceilingclip.fill(-1);
+    floorclip.fill(SCREEN_H);
+    frame_hash = 2166136261u;
+    visible_cols = 0;
+    render_bsp_node(root_node);
+    total_hash += frame_hash ^ (visible_cols * 2654435761u);
+  }
+  result += total_hash;
+}
+uint32_t BspTraversalClip::checksum() { return result; }
+
+class ColumnSpanRaster : public Benchmark {
+private:
+  using fixed_t = int32_t;
+  static constexpr int32_t FRACBITS = 16;
+  static constexpr fixed_t FRACUNIT = 1 << FRACBITS;
+  static constexpr int32_t SCREEN_W = 320;
+  static constexpr int32_t SCREEN_H = 200;
+  static constexpr int32_t NUM_COLORMAPS = 32;
+
+  struct WallColumnJob {
+    int32_t x;
+    int32_t y1;
+    int32_t y2;
+    fixed_t tex_u;
+    fixed_t tex_v;
+    fixed_t v_step;
+    uint8_t light_level;
+    uint8_t tex_id;
+  };
+
+  struct FloorSpanJob {
+    int32_t y;
+    int32_t x1;
+    int32_t x2;
+    fixed_t u;
+    fixed_t v;
+    fixed_t u_step;
+    fixed_t v_step;
+    uint8_t light_level;
+    uint8_t flat_id;
+  };
+
+  uint32_t result;
+  uint32_t frames;
+
+  std::vector<uint8_t> framebuffer;
+  std::vector<uint8_t> wall_textures;
+  std::vector<uint8_t> flat_textures;
+  std::array<std::array<uint8_t, 256>, NUM_COLORMAPS> colormaps;
+
+  std::vector<WallColumnJob> col_jobs;
+  std::vector<FloorSpanJob> span_jobs;
+
+public:
+  ColumnSpanRaster();
+  std::string name() const override;
+  void prepare() override;
+  void run(int iteration_id) override;
+  uint32_t checksum() override;
+
+private:
+  void init_assets();
+  void build_frame_jobs(uint32_t frame_seed);
+  void draw_column(const WallColumnJob &job);
+  void draw_span(const FloorSpanJob &job);
+};
+
+ColumnSpanRaster::ColumnSpanRaster() : result(0), frames(0) {}
+
+std::string ColumnSpanRaster::name() const {
+  return "Core::Doom::ColumnSpanRaster";
+}
+
+void ColumnSpanRaster::init_assets() {
+  for (int c = 0; c < NUM_COLORMAPS; c++) {
+    int shade = (NUM_COLORMAPS - 1 - c);
+    for (int p = 0; p < 256; p++) {
+      colormaps[c][p] = static_cast<uint8_t>(((p * shade) >> 5) ^ (c * 3));
+    }
+  }
+
+  wall_textures.resize(8u * 64u * 128u);
+  for (uint32_t t = 0; t < 8u; t++) {
+    uint8_t *tex = wall_textures.data() + t * 8192u;
+    for (uint32_t col = 0; col < 64u; col++) {
+      for (uint32_t row = 0; row < 128u; row++) {
+        uint8_t brick =
+            ((row & 15u) == 0u || ((col + ((row >> 4) & 1u) * 16u) & 31u) == 0u)
+                ? 48u
+                : static_cast<uint8_t>(
+                      96u + ((col * 5u + row * 3u + t * 17u) & 127u));
+        tex[col * 128u + row] = brick;
+      }
+    }
+  }
+
+  flat_textures.resize(8u * 64u * 64u);
+  for (uint32_t f = 0; f < 8u; f++) {
+    uint8_t *flat = flat_textures.data() + f * 4096u;
+    for (uint32_t y = 0; y < 64u; y++) {
+      for (uint32_t x = 0; x < 64u; x++) {
+        uint8_t tile = (((x >> 3) ^ (y >> 3) ^ f) & 1u)
+                           ? static_cast<uint8_t>(64u + ((x + y * 3u) & 63u))
+                           : static_cast<uint8_t>(140u + ((x * 7u ^ y) & 63u));
+        flat[y * 64u + x] = tile;
+      }
+    }
+  }
+}
+
+void ColumnSpanRaster::prepare() {
+  frames = static_cast<uint32_t>(config_val("frames"));
+  if (frames == 0u)
+    frames = 120u;
+
+  framebuffer.assign(SCREEN_W * SCREEN_H, 0);
+  col_jobs.resize(SCREEN_W * 2);
+  span_jobs.resize(SCREEN_H);
+  init_assets();
+}
+
+void ColumnSpanRaster::build_frame_jobs(uint32_t frame_seed) {
+  for (int32_t x = 0; x < SCREEN_W; x++) {
+    int32_t wave = ((x * 3 + static_cast<int32_t>(frame_seed) * 5) & 63) - 32;
+    int32_t half_wall = std::clamp(48 + wave, 16, 95);
+    int32_t y1 = 100 - half_wall;
+    int32_t y2 = 99 + half_wall;
+
+    fixed_t v_step = (128 * FRACUNIT) / std::max(1, y2 - y1 + 1);
+    uint8_t light =
+        static_cast<uint8_t>(std::clamp(31 - (half_wall / 3), 0, 31));
+    uint8_t tid = static_cast<uint8_t>(((x >> 5) + frame_seed) & 7u);
+
+    col_jobs[x] = WallColumnJob{
+        x,
+        y1,
+        y2,
+        static_cast<fixed_t>(((x + frame_seed) & 63u) << FRACBITS),
+        static_cast<fixed_t>((frame_seed & 31u) << FRACBITS),
+        v_step,
+        light,
+        tid};
+
+    int32_t trim_y1 = std::max(0, y1 - 14);
+    int32_t trim_y2 = std::max(trim_y1, y1 - 1);
+    col_jobs[SCREEN_W + x] = WallColumnJob{
+        x,
+        trim_y1,
+        trim_y2,
+        static_cast<fixed_t>(((x * 2 + frame_seed) & 63u) << FRACBITS),
+        0,
+        v_step,
+        static_cast<uint8_t>((light + 4u) & 31u),
+        static_cast<uint8_t>((tid + 1u) & 7u)};
+  }
+
+  for (int32_t y = 0; y < SCREEN_H; y++) {
+    int32_t dy = std::max(1, std::abs(y - 100));
+    fixed_t dist = (160 * FRACUNIT) / dy;
+    fixed_t step = dist >> 7;
+    int32_t margin = (y & 7) * 3;
+    int32_t x1 = margin;
+    int32_t x2 = SCREEN_W - 1 - margin;
+    uint8_t light = static_cast<uint8_t>(std::clamp(31 - (dy / 3), 0, 31));
+    uint8_t fid =
+        static_cast<uint8_t>(((y < 100 ? 0u : 4u) + (frame_seed & 3u)) & 7u);
+
+    span_jobs[y] =
+        FloorSpanJob{y,
+                     x1,
+                     x2,
+                     static_cast<fixed_t>(frame_seed * 19 * FRACUNIT + dist),
+                     static_cast<fixed_t>(frame_seed * 23 * FRACUNIT - dist),
+                     step,
+                     step >> 1,
+                     light,
+                     fid};
+  }
+}
+
+void ColumnSpanRaster::draw_column(const WallColumnJob &job) {
+  int32_t count = job.y2 - job.y1;
+  if (count < 0)
+    return;
+
+  const uint8_t *cmap = colormaps[job.light_level & 31u].data();
+  uint32_t col_idx = (static_cast<uint32_t>(job.tex_u >> FRACBITS) & 63u);
+  const uint8_t *tex_col =
+      wall_textures.data() + (job.tex_id & 7u) * 8192u + col_idx * 128u;
+
+  uint8_t *dest = framebuffer.data() + job.y1 * SCREEN_W + job.x;
+  fixed_t frac = job.tex_v;
+  fixed_t fracstep = job.v_step;
+
+  do {
+    *dest = cmap[tex_col[(frac >> FRACBITS) & 127]];
+    dest += SCREEN_W;
+    frac += fracstep;
+  } while (count--);
+}
+
+void ColumnSpanRaster::draw_span(const FloorSpanJob &job) {
+  int32_t count = job.x2 - job.x1;
+  if (count < 0)
+    return;
+
+  const uint8_t *cmap = colormaps[job.light_level & 31u].data();
+  const uint8_t *flat = flat_textures.data() + (job.flat_id & 7u) * 4096u;
+  uint8_t *dest = framebuffer.data() + job.y * SCREEN_W + job.x1;
+
+  fixed_t xfrac = job.u;
+  fixed_t yfrac = job.v;
+  fixed_t xstep = job.u_step;
+  fixed_t ystep = job.v_step;
+
+  do {
+    uint32_t spot = ((static_cast<uint32_t>(yfrac) >> (16 - 6)) & (63u * 64u)) +
+                    ((static_cast<uint32_t>(xfrac) >> 16) & 63u);
+    *dest++ = cmap[flat[spot]];
+    xfrac += xstep;
+    yfrac += ystep;
+  } while (count--);
+}
+
+void ColumnSpanRaster::run(int iteration_id) {
+  uint32_t total_hash = 0;
+
+  for (uint32_t f = 0; f < frames; f++) {
+    uint32_t seed = f + static_cast<uint32_t>(iteration_id) * 11u;
+    build_frame_jobs(seed);
+
+    for (const FloorSpanJob &sj : span_jobs) {
+      draw_span(sj);
+    }
+    for (const WallColumnJob &cj : col_jobs) {
+      draw_column(cj);
+    }
+
+    uint32_t h = 2166136261u;
+    for (uint32_t i = 0; i < framebuffer.size(); i += 4u) {
+      uint32_t packed = static_cast<uint32_t>(framebuffer[i]) |
+                        (static_cast<uint32_t>(framebuffer[i + 1u]) << 8) |
+                        (static_cast<uint32_t>(framebuffer[i + 2u]) << 16) |
+                        (static_cast<uint32_t>(framebuffer[i + 3u]) << 24);
+      h = (h ^ packed) * 16777619u;
+    }
+    total_hash += h;
+  }
+
+  result += total_hash;
+}
+
+uint32_t ColumnSpanRaster::checksum() { return result; }
+
+class SectorSightPhysics : public Benchmark {
+private:
+  using fixed_t = int32_t;
+  static constexpr int32_t FRACBITS = 16;
+  static constexpr fixed_t FRACUNIT = 1 << FRACBITS;
+  static constexpr fixed_t MAX_STEP_HEIGHT = 24 * FRACUNIT;
+
+  struct Sector {
+    fixed_t floor_h;
+    fixed_t ceil_h;
+    fixed_t min_floor;
+    fixed_t max_floor;
+    int8_t move_dir;
+  };
+
+  struct Linedef {
+    fixed_t x1, y1, x2, y2;
+    fixed_t dx, dy;
+    int32_t front_sector;
+    int32_t back_sector;
+  };
+
+  struct Mobj {
+    fixed_t x, y, z;
+    fixed_t vx, vy;
+    fixed_t radius;
+    fixed_t height;
+    int32_t sector;
+    int32_t hp;
+    uint8_t move_dir;
+    uint8_t reaction_time;
+    uint8_t flags;
+  };
+
+  uint32_t result;
+  uint32_t num_mobjs;
+  uint32_t ticks;
+
+  std::vector<Sector> sectors;
+  std::vector<Linedef> lines;
+  std::vector<uint8_t> reject_matrix;
+  std::vector<Mobj> mobjs;
+
+public:
+  SectorSightPhysics();
+  std::string name() const override;
+  void prepare() override;
+  void run(int iteration_id) override;
+  uint32_t checksum() override;
+
+private:
+  void build_level_geometry();
+  int32_t point_in_sector(fixed_t x, fixed_t y) const;
+  bool check_sight(const Mobj &src, const Mobj &dst) const;
+  bool try_move_with_slide(Mobj &mo, fixed_t new_x, fixed_t new_y);
+  void update_sectors();
+  void step_monster(Mobj &mo, uint32_t &hitscan_count);
+};
+
+SectorSightPhysics::SectorSightPhysics() : result(0), num_mobjs(0), ticks(0) {}
+
+std::string SectorSightPhysics::name() const {
+  return "Core::Doom::SectorSightPhysics";
+}
+
+void SectorSightPhysics::build_level_geometry() {
+  constexpr int GRID = 6;
+  constexpr fixed_t CELL = 256 * FRACUNIT;
+  constexpr int NUM_SEC = GRID * GRID;
+
+  sectors.resize(NUM_SEC);
+  for (int gy = 0; gy < GRID; gy++) {
+    for (int gx = 0; gx < GRID; gx++) {
+      int id = gy * GRID + gx;
+      fixed_t base_f = ((gx + gy) % 3) * 16 * FRACUNIT;
+      sectors[id] = Sector{base_f, (128 + ((gx * 2 + gy) % 3) * 32) * FRACUNIT,
+                           base_f, base_f + 48 * FRACUNIT,
+                           static_cast<int8_t>((id % 5 == 0) ? 1 : 0)};
+    }
+  }
+
+  lines.clear();
+  for (int gy = 0; gy < GRID; gy++) {
+    for (int gx = 0; gx < GRID; gx++) {
+      int sec = gy * GRID + gx;
+      fixed_t x0 = gx * CELL, y0 = gy * CELL;
+      fixed_t x1 = x0 + CELL, y1 = y0 + CELL;
+
+      int n_sec = (gy + 1 < GRID) ? ((gy + 1) * GRID + gx) : -1;
+      if (n_sec >= 0 && ((gx + gy) % 4 == 1))
+        n_sec = -1;
+      lines.push_back(Linedef{x0, y1, x1, y1, CELL, 0, sec, n_sec});
+
+      int e_sec = (gx + 1 < GRID) ? (gy * GRID + (gx + 1)) : -1;
+      if (e_sec >= 0 && ((gx * 3 + gy) % 5 == 2))
+        e_sec = -1;
+      lines.push_back(Linedef{x1, y0, x1, y1, 0, CELL, sec, e_sec});
+
+      if (gy == 0)
+        lines.push_back(Linedef{x0, y0, x1, y0, CELL, 0, sec, -1});
+      if (gx == 0)
+        lines.push_back(Linedef{x0, y0, x0, y1, 0, CELL, sec, -1});
+    }
+  }
+
+  size_t total_bits = static_cast<size_t>(NUM_SEC) * NUM_SEC;
+  reject_matrix.assign((total_bits + 7u) / 8u, 0);
+  for (int s1 = 0; s1 < NUM_SEC; s1++) {
+    int x1 = s1 % GRID, y1 = s1 / GRID;
+    for (int s2 = 0; s2 < NUM_SEC; s2++) {
+      int x2 = s2 % GRID, y2 = s2 / GRID;
+      if (std::abs(x1 - x2) + std::abs(y1 - y2) > 4) {
+        size_t bit = static_cast<size_t>(s1) * NUM_SEC + s2;
+        reject_matrix[bit >> 3] |= static_cast<uint8_t>(1u << (bit & 7u));
+      }
+    }
+  }
+}
+
+void SectorSightPhysics::prepare() {
+  num_mobjs = static_cast<uint32_t>(config_val("mobjs"));
+  ticks = static_cast<uint32_t>(config_val("ticks"));
+  if (num_mobjs < 4u)
+    num_mobjs = 64u;
+  if (ticks == 0u)
+    ticks = 210u;
+  build_level_geometry();
+  mobjs.resize(num_mobjs);
+}
+
+int32_t SectorSightPhysics::point_in_sector(fixed_t x, fixed_t y) const {
+  constexpr int GRID = 6;
+  constexpr fixed_t CELL = 256 * FRACUNIT;
+  int gx = std::clamp(x / CELL, 0, GRID - 1);
+  int gy = std::clamp(y / CELL, 0, GRID - 1);
+  return gy * GRID + gx;
+}
+
+bool SectorSightPhysics::check_sight(const Mobj &src, const Mobj &dst) const {
+  size_t num_sec = sectors.size();
+  size_t bit = static_cast<size_t>(src.sector) * num_sec + dst.sector;
+  if (reject_matrix[bit >> 3] & (1u << (bit & 7u)))
+    return false;
+
+  fixed_t sx = src.x, sy = src.y;
+  fixed_t dx = dst.x - sx, dy = dst.y - sy;
+  if (dx == 0 && dy == 0)
+    return true;
+
+  fixed_t sight_z = src.z + (src.height >> 1);
+  fixed_t top_slope = (dst.z + dst.height) - sight_z;
+  fixed_t bot_slope = dst.z - sight_z;
+
+  for (const Linedef &ld : lines) {
+    int64_t s1 = static_cast<int64_t>(ld.x1 - sx) * (dy >> 8) -
+                 static_cast<int64_t>(ld.y1 - sy) * (dx >> 8);
+    int64_t s2 = static_cast<int64_t>(ld.x2 - sx) * (dy >> 8) -
+                 static_cast<int64_t>(ld.y2 - sy) * (dx >> 8);
+    if ((s1 ^ s2) >= 0)
+      continue;
+
+    int64_t l1 = static_cast<int64_t>(sx - ld.x1) * (ld.dy >> 8) -
+                 static_cast<int64_t>(sy - ld.y1) * (ld.dx >> 8);
+    int64_t l2 = static_cast<int64_t>(dst.x - ld.x1) * (ld.dy >> 8) -
+                 static_cast<int64_t>(dst.y - ld.y1) * (ld.dx >> 8);
+    if ((l1 ^ l2) >= 0)
+      continue;
+
+    if (ld.back_sector < 0)
+      return false;
+
+    const Sector &f = sectors[ld.front_sector];
+    const Sector &b = sectors[ld.back_sector];
+    fixed_t open_top = std::min(f.ceil_h, b.ceil_h);
+    fixed_t open_bot = std::max(f.floor_h, b.floor_h);
+    if (open_bot >= open_top)
+      return false;
+
+    int64_t denom = (static_cast<int64_t>(dx) * (ld.dy >> 8) -
+                     static_cast<int64_t>(dy) * (ld.dx >> 8)) >>
+                    8;
+    if (denom == 0)
+      continue;
+    fixed_t frac = static_cast<fixed_t>(
+        std::clamp<int64_t>((l1 << 8) / denom, 1, FRACUNIT));
+
+    if (f.ceil_h != b.ceil_h) {
+      fixed_t slope = static_cast<fixed_t>(
+          (static_cast<int64_t>(open_top - sight_z) << FRACBITS) / frac);
+      top_slope = std::min(top_slope, slope);
+    }
+    if (f.floor_h != b.floor_h) {
+      fixed_t slope = static_cast<fixed_t>(
+          (static_cast<int64_t>(open_bot - sight_z) << FRACBITS) / frac);
+      bot_slope = std::max(bot_slope, slope);
+    }
+    if (top_slope <= bot_slope)
+      return false;
+  }
+
+  return true;
+}
+
+bool SectorSightPhysics::try_move_with_slide(Mobj &mo, fixed_t new_x,
+                                             fixed_t new_y) {
+  constexpr fixed_t MAP_MAX = 6 * 256 * FRACUNIT - 32 * FRACUNIT;
+  constexpr fixed_t MAP_MIN = 32 * FRACUNIT;
+
+  fixed_t cx = std::clamp(new_x, MAP_MIN, MAP_MAX);
+  fixed_t cy = std::clamp(new_y, MAP_MIN, MAP_MAX);
+
+  for (const Linedef &ld : lines) {
+    fixed_t min_lx = std::min(ld.x1, ld.x2) - mo.radius;
+    fixed_t max_lx = std::max(ld.x1, ld.x2) + mo.radius;
+    fixed_t min_ly = std::min(ld.y1, ld.y2) - mo.radius;
+    fixed_t max_ly = std::max(ld.y1, ld.y2) + mo.radius;
+
+    if (cx > min_lx && cx < max_lx && cy > min_ly && cy < max_ly) {
+      bool blocked = (ld.back_sector < 0);
+      if (!blocked) {
+        const Sector &f = sectors[ld.front_sector];
+        const Sector &b = sectors[ld.back_sector];
+        fixed_t step_up = std::max(f.floor_h, b.floor_h) - mo.z;
+        fixed_t headroom =
+            std::min(f.ceil_h, b.ceil_h) - std::max(f.floor_h, b.floor_h);
+        if (step_up > MAX_STEP_HEIGHT || headroom < mo.height)
+          blocked = true;
+      }
+
+      if (blocked) {
+        if (ld.dx == 0) {
+          cx = mo.x;
+        } else {
+          cy = mo.y;
+        }
+        if (cx == mo.x && cy == mo.y)
+          return false;
+      }
+    }
+  }
+
+  int32_t next_sec = point_in_sector(cx, cy);
+  if (sectors[next_sec].floor_h - mo.z > MAX_STEP_HEIGHT)
+    return false;
+
+  mo.x = cx;
+  mo.y = cy;
+  mo.sector = next_sec;
+  mo.z = sectors[next_sec].floor_h;
+  return true;
+}
+
+void SectorSightPhysics::update_sectors() {
+  for (Sector &s : sectors) {
+    if (s.move_dir == 0)
+      continue;
+    s.floor_h += s.move_dir * (2 * FRACUNIT);
+    if (s.floor_h >= s.max_floor) {
+      s.floor_h = s.max_floor;
+      s.move_dir = -1;
+    } else if (s.floor_h <= s.min_floor) {
+      s.floor_h = s.min_floor;
+      s.move_dir = 1;
+    }
+  }
+}
+
+void SectorSightPhysics::step_monster(Mobj &mo, uint32_t &hitscan_count) {
+  static constexpr int32_t dir_x[8] = {1, 1, 0, -1, -1, -1, 0, 1};
+  static constexpr int32_t dir_y[8] = {0, 1, 1, 1, 0, -1, -1, -1};
+
+  Mobj &player = mobjs[0];
+  bool can_see = check_sight(mo, player);
+
+  if (can_see) {
+    int32_t dx = player.x - mo.x;
+    int32_t dy = player.y - mo.y;
+    if (std::abs(dx) > std::abs(dy) * 2)
+      mo.move_dir = (dx > 0) ? 0 : 4;
+    else if (std::abs(dy) > std::abs(dx) * 2)
+      mo.move_dir = (dy > 0) ? 2 : 6;
+    else
+      mo.move_dir = (dx > 0) ? ((dy > 0) ? 1 : 7) : ((dy > 0) ? 3 : 5);
+
+    if (mo.reaction_time == 0) {
+      hitscan_count++;
+      mo.reaction_time = 12;
+    }
+  } else if (mo.reaction_time == 0) {
+    mo.move_dir =
+        static_cast<uint8_t>((mo.move_dir + 1u + Helper::next_int(3)) & 7u);
+    mo.reaction_time = 8;
+  }
+
+  if (mo.reaction_time > 0)
+    mo.reaction_time--;
+
+  fixed_t speed = 8 * FRACUNIT;
+
+  fixed_t nx = mo.x + dir_x[mo.move_dir] * speed;
+  fixed_t ny = mo.y + dir_y[mo.move_dir] * speed;
+  if (!try_move_with_slide(mo, nx, ny)) {
+    mo.move_dir = static_cast<uint8_t>((mo.move_dir + 3u) & 7u);
+  }
+}
+void SectorSightPhysics::run(int iteration_id) {
+  (void)iteration_id;
+  for (uint32_t i = 0; i < num_mobjs; i++) {
+    fixed_t px = (64 + Helper::next_int(6 * 256 - 128)) * FRACUNIT;
+    fixed_t py = (64 + Helper::next_int(6 * 256 - 128)) * FRACUNIT;
+    int32_t sec = point_in_sector(px, py);
+    mobjs[i] = Mobj{px,
+                    py,
+                    sectors[sec].floor_h,
+                    0,
+                    0,
+                    20 * FRACUNIT,
+                    56 * FRACUNIT,
+                    sec,
+                    (i == 0u) ? 200 : 60,
+                    static_cast<uint8_t>(i & 7u),
+                    static_cast<uint8_t>(i & 7u),
+                    static_cast<uint8_t>(i == 0u ? 1u : 6u)};
+  }
+  uint32_t hitscan_count = 0;
+  for (uint32_t t = 0; t < ticks; t++) {
+    update_sectors();
+    Mobj &player = mobjs[0];
+    uint8_t pdir = static_cast<uint8_t>((t >> 4) & 7u);
+    static constexpr int32_t pvx[8] = {10, 7, 0, -7, -10, -7, 0, 7};
+    static constexpr int32_t pvy[8] = {0, 7, 10, 7, 0, -7, -10, -7};
+    try_move_with_slide(player, player.x + pvx[pdir] * FRACUNIT,
+                        player.y + pvy[pdir] * FRACUNIT);
+    for (uint32_t i = 1; i < num_mobjs; i++) {
+      step_monster(mobjs[i], hitscan_count);
+    }
+  }
+  uint32_t state_hash = hitscan_count * 2654435761u;
+  for (const Mobj &m : mobjs) {
+    state_hash =
+        (state_hash * 31u) ^
+        static_cast<uint32_t>((m.x >> 16) + (m.y >> 16) * 17 + (m.z >> 16) * 5);
+  }
+  result += state_hash;
+}
+uint32_t SectorSightPhysics::checksum() { return result; }
+
+class WadPatchBlitter : public Benchmark {
+private:
+  using fixed_t = int32_t;
+  static constexpr int32_t FRACBITS = 16;
+  static constexpr fixed_t FRACUNIT = 1 << FRACBITS;
+  static constexpr int32_t SCREEN_W = 320;
+  static constexpr int32_t SCREEN_H = 200;
+
+  struct PatchAsset {
+    uint16_t width;
+    uint16_t height;
+    int16_t left_offset;
+    int16_t top_offset;
+    std::vector<uint32_t> col_offsets;
+    std::vector<uint8_t> data;
+  };
+
+  struct SpriteDrawCmd {
+    int32_t screen_x;
+    int32_t screen_y;
+    fixed_t scale;
+    uint8_t patch_id;
+    uint8_t light_level;
+    uint8_t translation_id;
+  };
+
+  uint32_t result;
+  uint32_t sprites_per_frame;
+  uint32_t frames;
+
+  std::vector<uint8_t> framebuffer;
+  std::vector<PatchAsset> patches;
+  std::array<std::array<uint8_t, 256>, 32> colormaps;
+  std::array<std::array<uint8_t, 256>, 4> translations;
+  std::vector<SpriteDrawCmd> draw_list;
+
+public:
+  WadPatchBlitter();
+  std::string name() const override;
+  void prepare() override;
+  void run(int iteration_id) override;
+  uint32_t checksum() override;
+
+private:
+  void init_tables();
+  PatchAsset build_procedural_patch(uint16_t w, uint16_t h, uint32_t seed);
+  void draw_patch_scaled(const SpriteDrawCmd &cmd);
+};
+
+WadPatchBlitter::WadPatchBlitter()
+    : result(0), sprites_per_frame(0), frames(0) {}
+
+std::string WadPatchBlitter::name() const {
+  return "Core::Doom::WadPatchBlitter";
+}
+
+void WadPatchBlitter::init_tables() {
+  for (int c = 0; c < 32; c++) {
+    int shade = 31 - c;
+    for (int p = 0; p < 256; p++) {
+      colormaps[c][p] = static_cast<uint8_t>((p * shade) >> 5);
+    }
+  }
+
+  for (int t = 0; t < 4; t++) {
+    for (int p = 0; p < 256; p++) {
+      if (t > 0 && p >= 112 && p <= 127) {
+        translations[t][p] = static_cast<uint8_t>(p + t * 32);
+      } else {
+        translations[t][p] = static_cast<uint8_t>(p);
+      }
+    }
+  }
+}
+
+WadPatchBlitter::PatchAsset
+WadPatchBlitter::build_procedural_patch(uint16_t w, uint16_t h, uint32_t seed) {
+  PatchAsset patch;
+  patch.width = w;
+  patch.height = h;
+  patch.left_offset = static_cast<int16_t>(w / 2);
+  patch.top_offset = static_cast<int16_t>(h);
+  patch.col_offsets.resize(w);
+  patch.data.reserve(static_cast<size_t>(w) * h + w * 8u);
+
+  int32_t cx = w / 2;
+  int32_t cy = h / 2;
+  int32_t rx2 = std::max(1, (w * w) / 4);
+  int32_t ry2 = std::max(1, (h * h) / 4);
+
+  for (uint16_t x = 0; x < w; x++) {
+    patch.col_offsets[x] = static_cast<uint32_t>(patch.data.size());
+    int32_t dx = static_cast<int32_t>(x) - cx;
+
+    uint16_t y = 0;
+    while (y < h) {
+      while (y < h) {
+        int32_t dy = static_cast<int32_t>(y) - cy;
+        int32_t inside = (dx * dx * 256) / rx2 + (dy * dy * 256) / ry2;
+        bool cutout = (((x ^ y ^ seed) & 15u) == 0u);
+        if (inside <= 256 && !cutout)
+          break;
+        y++;
+      }
+      if (y >= h)
+        break;
+
+      uint8_t top_delta = static_cast<uint8_t>(std::min<uint16_t>(254u, y));
+      uint16_t start_y = y;
+      while (y < h && (y - start_y) < 128u) {
+        int32_t dy = static_cast<int32_t>(y) - cy;
+        int32_t inside = (dx * dx * 256) / rx2 + (dy * dy * 256) / ry2;
+        bool cutout = (((x ^ y ^ seed) & 15u) == 0u);
+        if (inside > 256 || cutout)
+          break;
+        y++;
+      }
+
+      uint8_t len = static_cast<uint8_t>(y - start_y);
+      patch.data.push_back(top_delta);
+      patch.data.push_back(len);
+      patch.data.push_back(0x00u);
+      for (uint8_t k = 0; k < len; k++) {
+        uint8_t color = static_cast<uint8_t>(
+            ((k & 3u) == 0u)
+                ? (112u + ((x + k) & 15u))
+                : (32u + ((x * 7u + (start_y + k) * 5u + seed) & 191u)));
+        patch.data.push_back(color);
+      }
+      patch.data.push_back(0x00u);
+    }
+
+    patch.data.push_back(0xFFu);
+  }
+
+  return patch;
+}
+
+void WadPatchBlitter::prepare() {
+  sprites_per_frame = static_cast<uint32_t>(config_val("sprites"));
+  frames = static_cast<uint32_t>(config_val("frames"));
+  if (sprites_per_frame == 0u)
+    sprites_per_frame = 96u;
+  if (frames == 0u)
+    frames = 40u;
+
+  framebuffer.assign(SCREEN_W * SCREEN_H, 0);
+  draw_list.resize(sprites_per_frame);
+  init_tables();
+
+  patches.clear();
+  patches.push_back(build_procedural_patch(32, 56, 11u));
+  patches.push_back(build_procedural_patch(48, 64, 29u));
+  patches.push_back(build_procedural_patch(64, 72, 53u));
+  patches.push_back(build_procedural_patch(96, 96, 97u));
+}
+
+void WadPatchBlitter::draw_patch_scaled(const SpriteDrawCmd &cmd) {
+  const PatchAsset &patch = patches[cmd.patch_id & 3u];
+  if (cmd.scale <= 0)
+    return;
+
+  fixed_t inv_scale = static_cast<fixed_t>(
+      (static_cast<int64_t>(FRACUNIT) << FRACBITS) / cmd.scale);
+  int32_t scaled_w = static_cast<int32_t>(
+      (static_cast<int64_t>(patch.width) * cmd.scale) >> FRACBITS);
+  if (scaled_w <= 0)
+    return;
+
+  int32_t x1 =
+      cmd.screen_x -
+      static_cast<int32_t>(
+          (static_cast<int64_t>(patch.left_offset) * cmd.scale) >> FRACBITS);
+  int32_t x2 = x1 + scaled_w - 1;
+  int32_t top_y =
+      cmd.screen_y -
+      static_cast<int32_t>(
+          (static_cast<int64_t>(patch.top_offset) * cmd.scale) >> FRACBITS);
+
+  int32_t start_x = std::max(0, x1);
+  int32_t end_x = std::min(SCREEN_W - 1, x2);
+  if (start_x > end_x)
+    return;
+
+  const uint8_t *cmap = colormaps[cmd.light_level & 31u].data();
+  const uint8_t *trans = translations[cmd.translation_id & 3u].data();
+  const uint8_t *raw = patch.data.data();
+
+  fixed_t tex_u = (start_x - x1) * inv_scale;
+
+  for (int32_t sx = start_x; sx <= end_x; sx++, tex_u += inv_scale) {
+    uint32_t col_idx = std::min<uint32_t>(
+        patch.width - 1u, static_cast<uint32_t>(tex_u >> FRACBITS));
+    const uint8_t *post = raw + patch.col_offsets[col_idx];
+
+    while (*post != 0xFFu) {
+      int32_t top_delta = post[0];
+      int32_t post_len = post[1];
+      const uint8_t *src_pixels = post + 3;
+
+      int32_t py1 = top_y + static_cast<int32_t>(
+                                (static_cast<int64_t>(top_delta) * cmd.scale) >>
+                                FRACBITS);
+      int32_t py2 =
+          top_y +
+          static_cast<int32_t>(
+              (static_cast<int64_t>(top_delta + post_len) * cmd.scale) >>
+              FRACBITS) -
+          1;
+
+      int32_t clip_y1 = std::max(0, py1);
+      int32_t clip_y2 = std::min(SCREEN_H - 1, py2);
+
+      if (clip_y1 <= clip_y2) {
+        fixed_t tex_v = (clip_y1 - py1) * inv_scale;
+        uint8_t *dest = framebuffer.data() + clip_y1 * SCREEN_W + sx;
+
+        for (int32_t sy = clip_y1; sy <= clip_y2; sy++, tex_v += inv_scale) {
+          uint32_t row =
+              std::min<uint32_t>(static_cast<uint32_t>(post_len - 1),
+                                 static_cast<uint32_t>(tex_v >> FRACBITS));
+          *dest = cmap[trans[src_pixels[row]]];
+          dest += SCREEN_W;
+        }
+      }
+
+      post += post_len + 4;
+    }
+  }
+}
+
+void WadPatchBlitter::run(int iteration_id) {
+  uint32_t total_hash = 0;
+
+  for (uint32_t f = 0; f < frames; f++) {
+    std::fill(framebuffer.begin(), framebuffer.end(),
+              static_cast<uint8_t>((f + iteration_id) & 15u));
+
+    for (uint32_t s = 0; s < sprites_per_frame; s++) {
+      fixed_t scale =
+          static_cast<fixed_t>(((22000u + s * 1250u) & 0x1FFFFu) + 16384u);
+      int32_t sx =
+          static_cast<int32_t>(
+              (s * 37u + f * 13u + static_cast<uint32_t>(iteration_id) * 7u) %
+              (SCREEN_W + 60u)) -
+          30;
+      int32_t sy = 90 + static_cast<int32_t>((scale >> 11) & 127);
+
+      draw_list[s] =
+          SpriteDrawCmd{sx,
+                        sy,
+                        scale,
+                        static_cast<uint8_t>(s & 3u),
+                        static_cast<uint8_t>(
+                            31u - std::min<uint32_t>(
+                                      31u, static_cast<uint32_t>(scale >> 12))),
+                        static_cast<uint8_t>((s >> 2) & 3u)};
+    }
+
+    for (const SpriteDrawCmd &cmd : draw_list) {
+      draw_patch_scaled(cmd);
+    }
+
+    uint32_t h = 2166136261u;
+    for (uint32_t i = 0; i < framebuffer.size(); i += 4u) {
+      uint32_t packed = static_cast<uint32_t>(framebuffer[i]) |
+                        (static_cast<uint32_t>(framebuffer[i + 1u]) << 8) |
+                        (static_cast<uint32_t>(framebuffer[i + 2u]) << 16) |
+                        (static_cast<uint32_t>(framebuffer[i + 3u]) << 24);
+      h = (h ^ packed) * 16777619u;
+    }
+    total_hash += h;
+  }
+
+  result += total_hash;
+}
+
+uint32_t WadPatchBlitter::checksum() { return result; }
+
+class CssSelectorCascade : public Benchmark {
+private:
+  enum Combinator : uint8_t {
+    COMB_NONE = 0,
+    COMB_DESCENDANT = 1,
+    COMB_CHILD = 2,
+    COMB_ADJACENT = 3
+  };
+
+  struct SimpleSelector {
+    uint16_t tag_id;
+    uint16_t id_hash;
+    uint32_t class_mask;
+    uint8_t pseudo_flags;
+  };
+
+  struct CssRule {
+    SimpleSelector parts[4];
+    Combinator combs[4];
+    uint8_t len;
+    uint32_t specificity;
+    uint16_t order;
+    uint32_t set_mask;
+    uint32_t color;
+    uint32_t bg_color;
+    uint16_t font_size;
+    int16_t margin;
+    uint8_t display;
+  };
+
+  struct DomNode {
+    int32_t parent;
+    int32_t prev_sibling;
+    uint16_t tag_id;
+    uint16_t id_hash;
+    uint16_t sibling_index;
+    uint32_t class_mask;
+  };
+
+  struct ComputedStyle {
+    uint32_t color;
+    uint32_t bg_color;
+    uint16_t font_size;
+    int16_t margin;
+    uint8_t display;
+  };
+
+  uint32_t result;
+  uint32_t num_nodes;
+  uint32_t num_rules;
+
+  std::vector<DomNode> nodes;
+  std::vector<CssRule> rules;
+  std::vector<ComputedStyle> styles;
+
+public:
+  CssSelectorCascade();
+  std::string name() const override;
+  void prepare() override;
+  void run(int iteration_id) override;
+  uint32_t checksum() override;
+
+private:
+  void build_dom_tree();
+  void build_stylesheet();
+  bool match_simple(const DomNode &node, const SimpleSelector &sel) const;
+  bool match_rule(int32_t node_idx, const CssRule &rule) const;
+};
+
+CssSelectorCascade::CssSelectorCascade()
+    : result(0), num_nodes(0), num_rules(0) {}
+
+std::string CssSelectorCascade::name() const {
+  return "Core::Web::CssSelectorCascade";
+}
+
+void CssSelectorCascade::build_dom_tree() {
+  nodes.resize(num_nodes);
+  nodes[0] = DomNode{-1, -1, 1, 1, 0, 0x01u};
+  if (num_nodes > 1u)
+    nodes[1] = DomNode{0, -1, 2, 2, 0, 0x02u};
+
+  std::vector<int32_t> last_child(num_nodes, -1);
+  std::vector<uint16_t> child_count(num_nodes, 0);
+  if (num_nodes > 1u) {
+    last_child[0] = 1;
+    child_count[0] = 1;
+  }
+
+  for (uint32_t i = 2; i < num_nodes; i++) {
+    int32_t p = static_cast<int32_t>(1u + ((i * 7u + (i >> 3)) % (i - 1u)));
+    if (child_count[p] >= 12u) {
+      p = static_cast<int32_t>(i - 1u);
+    }
+
+    uint16_t sib_idx = child_count[p];
+    int32_t prev_sib = last_child[p];
+    last_child[p] = static_cast<int32_t>(i);
+    child_count[p]++;
+
+    uint16_t tag = static_cast<uint16_t>(3u + (i % 14u));
+    uint16_t id_h = ((i % 25u) == 0u) ? static_cast<uint16_t>(100u + i) : 0u;
+    uint32_t cls = (1u << (i & 15u)) | (1u << ((i * 5u + 3u) & 15u));
+    if ((i % 7u) == 0u)
+      cls |= (1u << 16);
+    nodes[i] = DomNode{p, prev_sib, tag, id_h, sib_idx, cls};
+  }
+}
+
+void CssSelectorCascade::build_stylesheet() {
+  rules.resize(num_rules);
+  for (uint32_t r = 0; r < num_rules; r++) {
+    CssRule rule{};
+    rule.order = static_cast<uint16_t>(r);
+    rule.len = static_cast<uint8_t>(1u + (r % 4u));
+    uint32_t id_cnt = 0, cls_cnt = 0, tag_cnt = 0;
+    for (uint8_t k = 0; k < rule.len; k++) {
+      SimpleSelector &s = rule.parts[k];
+      s.tag_id = ((r + k) % 3u == 0u)
+                     ? 0u
+                     : static_cast<uint16_t>(3u + ((r * 3u + k) % 14u));
+      s.id_hash = (k == 0u && (r % 19u) == 0u)
+                      ? static_cast<uint16_t>(100u + (r % 160u) * 25u)
+                      : 0u;
+      s.class_mask = ((r + k) % 2u == 0u) ? (1u << ((r + k * 5u) & 15u)) : 0u;
+      if (k == rule.len - 1u && (r % 9u) == 0u)
+        s.class_mask |= (1u << 16);
+      s.pseudo_flags = (k == rule.len - 1u && (r % 11u) == 0u)
+                           ? static_cast<uint8_t>(1u + (r & 1u))
+                           : 0u;
+
+      if (s.id_hash)
+        id_cnt++;
+      if (s.class_mask)
+        cls_cnt += static_cast<uint32_t>(__builtin_popcount(s.class_mask));
+      if (s.pseudo_flags)
+        cls_cnt++;
+      if (s.tag_id)
+        tag_cnt++;
+
+      rule.combs[k] =
+          (k == 0u) ? COMB_NONE : static_cast<Combinator>(1u + ((r + k) % 3u));
+    }
+
+    rule.specificity = (id_cnt << 16) | (cls_cnt << 8) | tag_cnt;
+    rule.set_mask = 1u << (r % 5u);
+    if ((r & 1u) == 0u)
+      rule.set_mask |= 1u << ((r + 2u) % 5u);
+
+    rule.color = 0xFF102030u + r * 0x010305u;
+    rule.bg_color = 0x00F0F4F8u ^ (r * 0x112233u);
+    rule.font_size = static_cast<uint16_t>(12u + (r % 12u));
+    rule.margin = static_cast<int16_t>((r % 5u) * 4);
+    rule.display = static_cast<uint8_t>(1u + (r & 3u));
+    rules[r] = rule;
+  }
+}
+
+void CssSelectorCascade::prepare() {
+  num_nodes = static_cast<uint32_t>(config_val("nodes"));
+  num_rules = static_cast<uint32_t>(config_val("rules"));
+  if (num_nodes < 10u)
+    num_nodes = 4000u;
+  if (num_rules < 10u)
+    num_rules = 320u;
+
+  styles.resize(num_nodes);
+  build_dom_tree();
+  build_stylesheet();
+}
+
+bool CssSelectorCascade::match_simple(const DomNode &node,
+                                      const SimpleSelector &sel) const {
+  if (sel.tag_id != 0u && node.tag_id != sel.tag_id)
+    return false;
+  if (sel.id_hash != 0u && node.id_hash != sel.id_hash)
+    return false;
+  if ((node.class_mask & sel.class_mask) != sel.class_mask)
+    return false;
+  if (sel.pseudo_flags != 0u) {
+    if ((sel.pseudo_flags & 1u) && node.sibling_index != 0u)
+      return false;
+    if ((sel.pseudo_flags & 2u) && (node.sibling_index & 1u) != 0u)
+      return false;
+  }
+  return true;
+}
+
+bool CssSelectorCascade::match_rule(int32_t node_idx,
+                                    const CssRule &rule) const {
+  int32_t part_idx = static_cast<int32_t>(rule.len) - 1;
+  int32_t cur = node_idx;
+
+  if (!match_simple(nodes[cur], rule.parts[part_idx]))
+    return false;
+
+  while (part_idx > 0) {
+    Combinator comb = rule.combs[part_idx];
+    part_idx--;
+    const SimpleSelector &target = rule.parts[part_idx];
+
+    if (comb == COMB_CHILD) {
+      cur = nodes[cur].parent;
+      if (cur < 0 || !match_simple(nodes[cur], target))
+        return false;
+    } else if (comb == COMB_ADJACENT) {
+      cur = nodes[cur].prev_sibling;
+      if (cur < 0 || !match_simple(nodes[cur], target))
+        return false;
+    } else {
+      int32_t anc = nodes[cur].parent;
+      bool found = false;
+      while (anc >= 0) {
+        if (match_simple(nodes[anc], target)) {
+          cur = anc;
+          found = true;
+          break;
+        }
+        anc = nodes[anc].parent;
+      }
+      if (!found)
+        return false;
+    }
+  }
+  return true;
+}
+
+void CssSelectorCascade::run(int iteration_id) {
+  uint32_t toggle_bit = 1u << 16;
+  for (uint32_t i = 2; i < num_nodes; i += 5u) {
+    if (((i + static_cast<uint32_t>(iteration_id)) & 3u) == 0u) {
+      nodes[i].class_mask ^= toggle_bit;
+    }
+  }
+
+  uint32_t hash = 2166136261u;
+
+  for (uint32_t i = 0; i < num_nodes; i++) {
+    ComputedStyle cs{0xFF000000u, 0x00000000u, 16u, 0, 1u};
+    int32_t p = nodes[i].parent;
+    if (p >= 0) {
+      cs.color = styles[p].color;
+      cs.font_size = styles[p].font_size;
+    }
+
+    uint32_t win_spec[5] = {0, 0, 0, 0, 0};
+    uint16_t win_ord[5] = {0, 0, 0, 0, 0};
+
+    for (const CssRule &rule : rules) {
+      if (!match_rule(static_cast<int32_t>(i), rule))
+        continue;
+
+      for (int prop = 0; prop < 5; prop++) {
+        if (rule.set_mask & (1u << prop)) {
+          if (rule.specificity > win_spec[prop] ||
+              (rule.specificity == win_spec[prop] &&
+               rule.order >= win_ord[prop])) {
+            win_spec[prop] = rule.specificity;
+            win_ord[prop] = rule.order;
+            if (prop == 0)
+              cs.color = rule.color;
+            else if (prop == 1)
+              cs.bg_color = rule.bg_color;
+            else if (prop == 2)
+              cs.font_size = rule.font_size;
+            else if (prop == 3)
+              cs.margin = rule.margin;
+            else if (prop == 4)
+              cs.display = rule.display;
+          }
+        }
+      }
+    }
+
+    styles[i] = cs;
+    uint32_t folded = cs.color ^ (cs.bg_color >> 3) ^
+                      (static_cast<uint32_t>(cs.font_size) << 16) ^
+                      static_cast<uint32_t>(cs.margin * 31 + cs.display);
+    hash = (hash ^ folded) * 16777619u;
+  }
+
+  result += hash;
+}
+
+uint32_t CssSelectorCascade::checksum() { return result; }
+
+class FlexBlockLayout : public Benchmark {
+private:
+  enum DisplayMode : uint8_t {
+    DISPLAY_BLOCK = 0,
+    DISPLAY_FLEX_ROW = 1,
+    DISPLAY_INLINE_FLOW = 2
+  };
+
+  struct LayoutNode {
+    int32_t first_child;
+    int32_t next_sibling;
+    DisplayMode mode;
+    uint8_t align_center;
+    int32_t explicit_w;
+    int32_t explicit_h;
+    int32_t min_w;
+    int32_t max_w;
+    int32_t margin_top;
+    int32_t margin_bottom;
+    int32_t margin_lr;
+    int32_t padding;
+    int32_t gap;
+    int32_t flex_grow;
+    int32_t flex_shrink;
+  };
+
+  struct LayoutBox {
+    int32_t x, y;
+    int32_t w, h;
+  };
+
+  uint32_t result;
+  uint32_t num_nodes;
+  int32_t base_viewport_w;
+
+  std::vector<LayoutNode> tree;
+  std::vector<LayoutBox> boxes;
+
+public:
+  FlexBlockLayout();
+  std::string name() const override;
+  void prepare() override;
+  void run(int iteration_id) override;
+  uint32_t checksum() override;
+
+private:
+  void build_layout_tree();
+  void compute_layout(int32_t idx, int32_t avail_w, int32_t origin_x,
+                      int32_t origin_y);
+  void shift_subtree(int32_t idx, int32_t dx, int32_t dy);
+};
+
+FlexBlockLayout::FlexBlockLayout()
+    : result(0), num_nodes(0), base_viewport_w(1280 * 64) {}
+
+std::string FlexBlockLayout::name() const {
+  return "Core::Web::FlexBlockLayout";
+}
+
+void FlexBlockLayout::build_layout_tree() {
+  tree.resize(num_nodes);
+  std::vector<int32_t> last_child(num_nodes, -1);
+
+  for (uint32_t i = 0; i < num_nodes; i++) {
+    LayoutNode n{};
+    n.first_child = -1;
+    n.next_sibling = -1;
+    n.padding = static_cast<int32_t>((i % 4u) * 4 * 64);
+    n.margin_top = static_cast<int32_t>(((i % 3u) + 1u) * 6 * 64);
+    n.margin_bottom = static_cast<int32_t>(((i % 5u) + 1u) * 4 * 64);
+    n.margin_lr = static_cast<int32_t>((i & 1u) * 4 * 64);
+    n.gap = static_cast<int32_t>((i % 3u) * 6 * 64);
+    n.min_w = 24 * 64;
+    n.max_w = 900 * 64;
+
+    if (i == 0u) {
+      n.mode = DISPLAY_BLOCK;
+      n.explicit_w = -1;
+      n.explicit_h = -1;
+    } else {
+      uint32_t kind = i % 7u;
+      if (kind == 0u || kind == 1u) {
+        n.mode = DISPLAY_FLEX_ROW;
+        n.align_center = static_cast<uint8_t>(i & 1u);
+        n.explicit_w = -1;
+        n.explicit_h = -1;
+      } else if (kind == 2u || kind == 3u) {
+        n.mode = DISPLAY_INLINE_FLOW;
+        n.explicit_w = -1;
+        n.explicit_h = -1;
+      } else {
+        n.mode = DISPLAY_BLOCK;
+        n.explicit_w = ((i % 4u) == 0u)
+                           ? static_cast<int32_t>((40 + (i % 120u)) * 64)
+                           : -1;
+        n.explicit_h =
+            ((i % 3u) == 0u) ? static_cast<int32_t>((18 + (i % 40u)) * 64) : -1;
+      }
+      n.flex_grow = static_cast<int32_t>(i % 3u);
+      n.flex_shrink = static_cast<int32_t>(1u + (i & 1u));
+
+      int32_t parent = static_cast<int32_t>((i - 1u) / 4u);
+      if (last_child[parent] == -1) {
+        tree[parent].first_child = static_cast<int32_t>(i);
+      } else {
+        tree[last_child[parent]].next_sibling = static_cast<int32_t>(i);
+      }
+      last_child[parent] = static_cast<int32_t>(i);
+    }
+
+    tree[i] = n;
+  }
+}
+
+void FlexBlockLayout::prepare() {
+  num_nodes = static_cast<uint32_t>(config_val("nodes"));
+  int64_t vw = config_val("width");
+  if (num_nodes < 16u)
+    num_nodes = 4000u;
+  base_viewport_w = static_cast<int32_t>((vw > 0 ? vw : 1280) * 64);
+
+  boxes.resize(num_nodes);
+  build_layout_tree();
+}
+
+void FlexBlockLayout::shift_subtree(int32_t idx, int32_t dx, int32_t dy) {
+  if (dx == 0 && dy == 0)
+    return;
+  boxes[idx].x += dx;
+  boxes[idx].y += dy;
+  for (int32_t c = tree[idx].first_child; c != -1; c = tree[c].next_sibling) {
+    shift_subtree(c, dx, dy);
+  }
+}
+
+void FlexBlockLayout::compute_layout(int32_t idx, int32_t avail_w,
+                                     int32_t origin_x, int32_t origin_y) {
+  const LayoutNode &node = tree[idx];
+  int32_t box_w = (node.explicit_w >= 0)
+                      ? node.explicit_w
+                      : std::max(0, avail_w - node.margin_lr * 2);
+  box_w = std::clamp(box_w, std::min(node.min_w, avail_w), node.max_w);
+
+  int32_t inner_w = std::max(0, box_w - node.padding * 2);
+  int32_t start_x = origin_x + node.padding;
+  int32_t start_y = origin_y + node.padding;
+
+  if (node.first_child == -1) {
+    int32_t leaf_h =
+        (node.explicit_h >= 0) ? node.explicit_h : (20 * 64 + node.padding * 2);
+    boxes[idx] = LayoutBox{origin_x, origin_y, box_w, leaf_h};
+    return;
+  }
+
+  if (node.mode == DISPLAY_BLOCK) {
+    int32_t cursor_y = start_y;
+    int32_t prev_margin_bot = 0;
+    bool first = true;
+
+    for (int32_t c = node.first_child; c != -1; c = tree[c].next_sibling) {
+      const LayoutNode &cn = tree[c];
+      int32_t collapsed_margin =
+          first ? cn.margin_top : std::max(prev_margin_bot, cn.margin_top);
+      cursor_y += collapsed_margin;
+
+      compute_layout(c, inner_w, start_x + cn.margin_lr, cursor_y);
+      cursor_y += boxes[c].h;
+      prev_margin_bot = cn.margin_bottom;
+      first = false;
+    }
+
+    int32_t content_h =
+        (cursor_y - start_y) + prev_margin_bot + node.padding * 2;
+    int32_t final_h = (node.explicit_h >= 0) ? node.explicit_h : content_h;
+    boxes[idx] = LayoutBox{origin_x, origin_y, box_w, final_h};
+
+  } else if (node.mode == DISPLAY_FLEX_ROW) {
+    int32_t child_count = 0;
+    int32_t total_basis = 0;
+    int32_t total_grow = 0;
+    int32_t total_shrink = 0;
+
+    for (int32_t c = node.first_child; c != -1; c = tree[c].next_sibling) {
+      const LayoutNode &cn = tree[c];
+      int32_t basis = (cn.explicit_w >= 0) ? cn.explicit_w : (inner_w / 4);
+      boxes[c].w = basis;
+      total_basis += basis + cn.margin_lr * 2;
+      total_grow += cn.flex_grow;
+      total_shrink += cn.flex_shrink;
+      child_count++;
+    }
+
+    int32_t gaps_total = (child_count > 1) ? node.gap * (child_count - 1) : 0;
+    int32_t free_space = inner_w - total_basis - gaps_total;
+
+    int32_t cursor_x = start_x;
+    int32_t max_cross_h = 0;
+
+    for (int32_t c = node.first_child; c != -1; c = tree[c].next_sibling) {
+      const LayoutNode &cn = tree[c];
+      int32_t item_w = boxes[c].w;
+      if (free_space > 0 && total_grow > 0) {
+        item_w += static_cast<int32_t>(
+            (static_cast<int64_t>(free_space) * cn.flex_grow) / total_grow);
+      } else if (free_space < 0 && total_shrink > 0) {
+        item_w += static_cast<int32_t>(
+            (static_cast<int64_t>(free_space) * cn.flex_shrink) / total_shrink);
+      }
+      item_w = std::clamp(item_w, cn.min_w, cn.max_w);
+
+      cursor_x += cn.margin_lr;
+      compute_layout(c, item_w + cn.margin_lr * 2, cursor_x, start_y);
+      max_cross_h =
+          std::max(max_cross_h, boxes[c].h + cn.margin_top + cn.margin_bottom);
+      cursor_x += boxes[c].w + cn.margin_lr + node.gap;
+    }
+
+    if (node.align_center) {
+      for (int32_t c = node.first_child; c != -1; c = tree[c].next_sibling) {
+        int32_t dy = (max_cross_h - boxes[c].h) / 2;
+        if (dy > 0)
+          shift_subtree(c, 0, dy);
+      }
+    }
+
+    int32_t final_h = (node.explicit_h >= 0) ? node.explicit_h
+                                             : (max_cross_h + node.padding * 2);
+    boxes[idx] = LayoutBox{origin_x, origin_y, box_w, final_h};
+
+  } else {
+    int32_t line_x = start_x;
+    int32_t line_y = start_y;
+    int32_t line_h = 0;
+    int32_t max_x = start_x + inner_w;
+
+    for (int32_t c = node.first_child; c != -1; c = tree[c].next_sibling) {
+      const LayoutNode &cn = tree[c];
+      int32_t inline_avail =
+          (cn.explicit_w >= 0) ? cn.explicit_w : std::min(inner_w, 96 * 64);
+      compute_layout(c, inline_avail + cn.margin_lr * 2, line_x, line_y);
+
+      int32_t item_span = boxes[c].w + cn.margin_lr * 2 + node.gap;
+      if (line_x > start_x && line_x + boxes[c].w > max_x) {
+        int32_t dx = start_x - line_x;
+        int32_t dy = line_h + node.gap;
+        shift_subtree(c, dx, dy);
+        line_y += dy;
+        line_x = start_x + item_span;
+        line_h = boxes[c].h;
+      } else {
+        line_x += item_span;
+        line_h = std::max(line_h, boxes[c].h);
+      }
+    }
+
+    int32_t final_h = (node.explicit_h >= 0)
+                          ? node.explicit_h
+                          : ((line_y - start_y) + line_h + node.padding * 2);
+    boxes[idx] = LayoutBox{origin_x, origin_y, box_w, final_h};
+  }
+}
+
+void FlexBlockLayout::run(int iteration_id) {
+  int32_t delta_px = ((iteration_id * 37) % 672) - 336;
+  int32_t cur_vw = std::max(480 * 64, base_viewport_w + delta_px * 64);
+
+  compute_layout(0, cur_vw, 0, 0);
+
+  uint32_t hash = 2166136261u;
+  for (uint32_t i = 0; i < num_nodes; i++) {
+    const LayoutBox &b = boxes[i];
+    uint32_t packed = static_cast<uint32_t>((b.x >> 6) * 73856093u) ^
+                      static_cast<uint32_t>((b.y >> 6) * 19349663u) ^
+                      static_cast<uint32_t>((b.w >> 6) * 83492791u) ^
+                      static_cast<uint32_t>(b.h >> 6);
+    hash = (hash ^ packed) * 16777619u;
+  }
+  result += hash;
+}
+
+uint32_t FlexBlockLayout::checksum() { return result; }
+
+class DomPaintCompositor : public Benchmark {
+private:
+  enum CmdType : uint8_t {
+    CMD_PUSH_CLIP = 0,
+    CMD_POP_CLIP = 1,
+    CMD_FILL_RECT = 2,
+    CMD_BORDER_RECT = 3,
+    CMD_GLYPH_RUN = 4
+  };
+
+  struct Rect {
+    int32_t x1, y1, x2, y2;
+  };
+
+  struct DisplayCmd {
+    int32_t z_index;
+    uint32_t submit_order;
+    CmdType type;
+    uint8_t border_w;
+    uint16_t glyph_count;
+    Rect rect;
+    uint32_t color;
+  };
+
+  uint32_t result;
+  uint32_t width;
+  uint32_t height;
+  uint32_t num_elements;
+
+  std::vector<uint32_t> framebuffer;
+  std::array<uint64_t, 64> glyph_bitmaps;
+  std::vector<DisplayCmd> display_list;
+  std::vector<Rect> clip_stack;
+
+public:
+  DomPaintCompositor();
+  std::string name() const override;
+  void prepare() override;
+  void run(int iteration_id) override;
+  uint32_t checksum() override;
+
+private:
+  void init_font_bitmaps();
+  void build_display_list(int iteration_id);
+  static Rect intersect_rects(const Rect &a, const Rect &b);
+  static inline uint32_t blend_argb(uint32_t dst, uint32_t src);
+  void fill_rect_clipped(const Rect &r, const Rect &clip, uint32_t color);
+  void draw_glyph_run(const Rect &r, const Rect &clip, uint16_t count,
+                      uint32_t color);
+};
+
+DomPaintCompositor::DomPaintCompositor()
+    : result(0), width(0), height(0), num_elements(0) {}
+
+std::string DomPaintCompositor::name() const {
+  return "Core::Web::DomPaintCompositor";
+}
+
+void DomPaintCompositor::init_font_bitmaps() {
+  for (uint32_t g = 0; g < 64u; g++) {
+    uint64_t bits = 0;
+    for (uint32_t row = 1; row < 7u; row++) {
+      uint8_t row_mask = static_cast<uint8_t>(
+          (((g * 17u + row * 31u) ^ (g >> 1)) & 0x3Cu) | 0x24u);
+      bits |= static_cast<uint64_t>(row_mask) << (row * 8u);
+    }
+    glyph_bitmaps[g] = bits;
+  }
+}
+
+void DomPaintCompositor::prepare() {
+  width = static_cast<uint32_t>(config_val("width"));
+  height = static_cast<uint32_t>(config_val("height"));
+  num_elements = static_cast<uint32_t>(config_val("nodes"));
+
+  if (width < 64u)
+    width = 1280u;
+  if (height < 64u)
+    height = 720u;
+  if (num_elements < 32u)
+    num_elements = 1600u;
+
+  framebuffer.assign(static_cast<size_t>(width) * height, 0xFFFFFFFFu);
+  display_list.reserve(num_elements * 2u);
+  clip_stack.reserve(64);
+  init_font_bitmaps();
+}
+
+DomPaintCompositor::Rect DomPaintCompositor::intersect_rects(const Rect &a,
+                                                             const Rect &b) {
+  return Rect{std::max(a.x1, b.x1), std::max(a.y1, b.y1), std::min(a.x2, b.x2),
+              std::min(a.y2, b.y2)};
+}
+
+uint32_t DomPaintCompositor::blend_argb(uint32_t dst, uint32_t src) {
+  uint32_t a = src >> 24;
+  if (a == 255u)
+    return src;
+  if (a == 0u)
+    return dst;
+
+  uint32_t inv_a = 255u - a;
+  uint32_t rb = (((src & 0x00FF00FFu) * a + (dst & 0x00FF00FFu) * inv_a) >> 8) &
+                0x00FF00FFu;
+  uint32_t g = (((src & 0x0000FF00u) * a + (dst & 0x0000FF00u) * inv_a) >> 8) &
+               0x0000FF00u;
+  return 0xFF000000u | rb | g;
+}
+
+void DomPaintCompositor::fill_rect_clipped(const Rect &r, const Rect &clip,
+                                           uint32_t color) {
+  Rect b = intersect_rects(r, clip);
+  if (b.x1 >= b.x2 || b.y1 >= b.y2)
+    return;
+
+  uint32_t alpha = color >> 24;
+  if (alpha == 0u)
+    return;
+
+  int32_t span_w = b.x2 - b.x1;
+  if (alpha == 255u) {
+    for (int32_t y = b.y1; y < b.y2; y++) {
+      uint32_t *row =
+          framebuffer.data() + static_cast<size_t>(y) * width + b.x1;
+      std::fill_n(row, span_w, color);
+    }
+  } else {
+    for (int32_t y = b.y1; y < b.y2; y++) {
+      uint32_t *row =
+          framebuffer.data() + static_cast<size_t>(y) * width + b.x1;
+      for (int32_t x = 0; x < span_w; x++) {
+        row[x] = blend_argb(row[x], color);
+      }
+    }
+  }
+}
+
+void DomPaintCompositor::draw_glyph_run(const Rect &r, const Rect &clip,
+                                        uint16_t count, uint32_t color) {
+  Rect bounds = intersect_rects(r, clip);
+  if (bounds.x1 >= bounds.x2 || bounds.y1 >= bounds.y2)
+    return;
+
+  int32_t pen_x = r.x1;
+  int32_t pen_y = r.y1;
+
+  for (uint16_t g = 0; g < count; g++) {
+    if (pen_x >= bounds.x2)
+      break;
+    if (pen_x + 8 > bounds.x1) {
+      uint64_t bmp =
+          glyph_bitmaps[(g * 7u + static_cast<uint16_t>(r.x1)) & 63u];
+      for (int32_t row = 0; row < 8; row++) {
+        int32_t py = pen_y + row;
+        if (py < bounds.y1 || py >= bounds.y2)
+          continue;
+        uint8_t row_bits = static_cast<uint8_t>((bmp >> (row * 8)) & 0xFFu);
+        uint32_t *dst_row =
+            framebuffer.data() + static_cast<size_t>(py) * width;
+        for (int32_t col = 0; col < 8; col++) {
+          int32_t px = pen_x + col;
+          if (px >= bounds.x1 && px < bounds.x2 && (row_bits & (1u << col))) {
+            dst_row[px] = blend_argb(dst_row[px], color);
+          }
+        }
+      }
+    }
+    pen_x += 9;
+  }
+}
+
+void DomPaintCompositor::build_display_list(int iteration_id) {
+  display_list.clear();
+  uint32_t order = 0;
+  int32_t scroll_offset = (iteration_id * 19) % 240;
+
+  display_list.push_back(DisplayCmd{
+      0, order++, CMD_FILL_RECT, 0, 0,
+      Rect{0, 0, static_cast<int32_t>(width), static_cast<int32_t>(height)},
+      0xFFF4F6F9u});
+
+  uint32_t containers = num_elements / 8u;
+  for (uint32_t c = 0; c < containers; c++) {
+    int32_t cx = static_cast<int32_t>((c * 197u) % (width - 280u)) + 16;
+    int32_t cy =
+        static_cast<int32_t>((c * 113u) % (height + 160u)) - scroll_offset;
+    int32_t cw = 240 + static_cast<int32_t>((c & 3u) * 32);
+    int32_t ch = 140 + static_cast<int32_t>((c % 5u) * 24);
+    int32_t z_base = static_cast<int32_t>(c % 6u);
+
+    Rect card_rect{cx, cy, cx + cw, cy + ch};
+    display_list.push_back(DisplayCmd{z_base, order++, CMD_FILL_RECT, 0, 0,
+                                      card_rect, 0xFFFFFFFFu});
+    display_list.push_back(DisplayCmd{z_base, order++, CMD_BORDER_RECT, 2, 0,
+                                      card_rect, 0xFFD0D7DEu});
+
+    Rect inner_clip{cx + 6, cy + 6, cx + cw - 6, cy + ch - 6};
+    display_list.push_back(
+        DisplayCmd{z_base, order++, CMD_PUSH_CLIP, 0, 0, inner_clip, 0});
+
+    for (uint32_t item = 0; item < 6u; item++) {
+      int32_t iy = cy + 10 + static_cast<int32_t>(item * 22u);
+      if ((item & 1u) == 0u) {
+        uint32_t alpha = (item == 0u) ? 0xFF000000u : 0xB8000000u;
+        uint32_t rgb = 0x002563EBu ^ ((c + item) * 0x001122u);
+        display_list.push_back(
+            DisplayCmd{z_base, order++, CMD_FILL_RECT, 0, 0,
+                       Rect{cx + 10, iy, cx + cw - 12, iy + 16}, alpha | rgb});
+      } else {
+        display_list.push_back(DisplayCmd{
+            z_base, order++, CMD_GLYPH_RUN, 0,
+            static_cast<uint16_t>(18u + (item * 3u)),
+            Rect{cx + 12, iy + 3, cx + cw - 10, iy + 13}, 0xE61F2937u});
+      }
+    }
+
+    display_list.push_back(
+        DisplayCmd{z_base, order++, CMD_POP_CLIP, 0, 0, inner_clip, 0});
+  }
+
+  display_list.push_back(DisplayCmd{100, order++, CMD_FILL_RECT, 0, 0,
+                                    Rect{0, 0, static_cast<int32_t>(width), 48},
+                                    0xF0111827u});
+  display_list.push_back(DisplayCmd{100, order++, CMD_GLYPH_RUN, 0, 36,
+                                    Rect{24, 20, 400, 30}, 0xFFFFFFFFu});
+
+  int32_t mx = static_cast<int32_t>(width / 2u) - 220;
+  int32_t my = static_cast<int32_t>(height / 2u) - 130;
+  display_list.push_back(DisplayCmd{200, order++, CMD_FILL_RECT, 0, 0,
+                                    Rect{mx + 8, my + 8, mx + 448, my + 268},
+                                    0x66000000u});
+  display_list.push_back(DisplayCmd{200, order++, CMD_FILL_RECT, 0, 0,
+                                    Rect{mx, my, mx + 440, my + 260},
+                                    0xFAFFFFFFu});
+  display_list.push_back(DisplayCmd{200, order++, CMD_BORDER_RECT, 2, 0,
+                                    Rect{mx, my, mx + 440, my + 260},
+                                    0xFF3B82F6u});
+}
+
+void DomPaintCompositor::run(int iteration_id) {
+  build_display_list(iteration_id);
+
+  std::sort(display_list.begin(), display_list.end(),
+            [](const DisplayCmd &a, const DisplayCmd &b) {
+              if (a.z_index != b.z_index)
+                return a.z_index < b.z_index;
+              return a.submit_order < b.submit_order;
+            });
+
+  Rect root_clip{0, 0, static_cast<int32_t>(width),
+                 static_cast<int32_t>(height)};
+  clip_stack.clear();
+  clip_stack.push_back(root_clip);
+
+  for (const DisplayCmd &cmd : display_list) {
+    const Rect &cur_clip = clip_stack.back();
+    if (cmd.type == CMD_PUSH_CLIP) {
+      clip_stack.push_back(intersect_rects(cur_clip, cmd.rect));
+    } else if (cmd.type == CMD_POP_CLIP) {
+      if (clip_stack.size() > 1u)
+        clip_stack.pop_back();
+    } else if (cmd.type == CMD_FILL_RECT) {
+      fill_rect_clipped(cmd.rect, cur_clip, cmd.color);
+    } else if (cmd.type == CMD_BORDER_RECT) {
+      int32_t bw = cmd.border_w;
+      const Rect &r = cmd.rect;
+      fill_rect_clipped(Rect{r.x1, r.y1, r.x2, r.y1 + bw}, cur_clip, cmd.color);
+      fill_rect_clipped(Rect{r.x1, r.y2 - bw, r.x2, r.y2}, cur_clip, cmd.color);
+      fill_rect_clipped(Rect{r.x1, r.y1 + bw, r.x1 + bw, r.y2 - bw}, cur_clip,
+                        cmd.color);
+      fill_rect_clipped(Rect{r.x2 - bw, r.y1 + bw, r.x2, r.y2 - bw}, cur_clip,
+                        cmd.color);
+    } else if (cmd.type == CMD_GLYPH_RUN) {
+      draw_glyph_run(cmd.rect, cur_clip, cmd.glyph_count, cmd.color);
+    }
+  }
+
+  uint32_t hash = 2166136261u;
+  size_t total_px = framebuffer.size();
+  for (size_t i = 0; i < total_px; i += 7u) {
+    hash = (hash ^ framebuffer[i]) * 16777619u;
+  }
+  result += hash;
+}
+
+uint32_t DomPaintCompositor::checksum() { return result; }
+
+class HtmlTokenizer : public Benchmark {
+private:
+  enum State : uint8_t {
+    ST_DATA = 0,
+    ST_TAG_OPEN,
+    ST_END_TAG_OPEN,
+    ST_TAG_NAME,
+    ST_BEFORE_ATTR_NAME,
+    ST_ATTR_NAME,
+    ST_BEFORE_ATTR_VALUE,
+    ST_ATTR_VALUE_DQ,
+    ST_ATTR_VALUE_SQ,
+    ST_ATTR_VALUE_UQ,
+    ST_SELF_CLOSING,
+    ST_COMMENT,
+    ST_SCRIPT_DATA,
+    ST_SCRIPT_END_TAG
+  };
+
+  enum TokenKind : uint8_t {
+    TOK_START_TAG = 1,
+    TOK_END_TAG = 2,
+    TOK_TEXT = 3,
+    TOK_COMMENT = 4
+  };
+
+  struct TokenSummary {
+    TokenKind kind;
+    bool self_closing;
+    uint16_t attr_count;
+    uint32_t name_hash;
+    uint32_t value_hash;
+  };
+
+  uint32_t result;
+  uint32_t doc_bytes;
+  uint32_t repeats;
+
+  std::string html_doc;
+  std::vector<TokenSummary> tokens;
+
+public:
+  HtmlTokenizer();
+  std::string name() const override;
+  void prepare() override;
+  void run(int iteration_id) override;
+  uint32_t checksum() override;
+
+private:
+  void build_synthetic_html();
+  static inline uint32_t fnv1a_byte(uint32_t h, uint8_t b);
+  static inline char to_lower_ascii(char c);
+  uint32_t decode_entity(const char *p, size_t len, size_t &consumed) const;
+  uint32_t tokenize_once(const char *data, size_t len);
+};
+
+HtmlTokenizer::HtmlTokenizer() : result(0), doc_bytes(0), repeats(0) {}
+
+std::string HtmlTokenizer::name() const { return "Core::Web::HtmlTokenizer"; }
+
+uint32_t HtmlTokenizer::fnv1a_byte(uint32_t h, uint8_t b) {
+  return (h ^ static_cast<uint32_t>(b)) * 16777619u;
+}
+
+char HtmlTokenizer::to_lower_ascii(char c) {
+  return (c >= 'A' && 'Z' >= c) ? static_cast<char>(c + ('a' - 'A')) : c;
+}
+
+void HtmlTokenizer::build_synthetic_html() {
+  html_doc.clear();
+  html_doc.reserve(doc_bytes + 4096u);
+  html_doc += "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">"
+              "<title>Bench</title></head><body>";
+
+  uint32_t idx = 0;
+  while (doc_bytes > html_doc.size()) {
+    if ((idx % 37u) == 0u) {
+      html_doc += "<!-- comment block #" + std::to_string(idx) + " -->";
+    } else if ((idx % 53u) == 0u) {
+      html_doc += "<script>var x = " + std::to_string(idx) +
+                  "; if (b > a && c > d) { /* noop */ }</script>";
+    } else {
+      html_doc += "<article class=\"card item-" + std::to_string(idx & 15u) +
+                  "\" data-id=\"" + std::to_string(idx) + "\" disabled>";
+      html_doc +=
+          "<h2 class='title'>Heading &amp; " + std::to_string(idx) + "</h2>";
+      html_doc += "<p>Body &lt;tag&gt; &quot;quoted&quot; &#39;ok&#39; &#160; "
+                  "&#x20AC; text.</p>";
+      html_doc +=
+          "<img src=/img/" + std::to_string(idx & 63u) + ".png alt=pic/>";
+      html_doc += "</article>";
+    }
+    idx++;
+  }
+  html_doc += "</body></html>";
+}
+
+void HtmlTokenizer::prepare() {
+  doc_bytes = static_cast<uint32_t>(config_val("bytes"));
+  repeats = static_cast<uint32_t>(config_val("repeats"));
+  if (doc_bytes == 0u)
+    doc_bytes = 262144u;
+  if (repeats == 0u)
+    repeats = 8u;
+
+  tokens.reserve(doc_bytes / 16u);
+  build_synthetic_html();
+}
+
+uint32_t HtmlTokenizer::decode_entity(const char *p, size_t len,
+                                      size_t &consumed) const {
+  consumed = 0;
+  if (1u >= len || p[0] != '&')
+    return 0;
+
+  if (p[1] == '#') {
+    bool hex = (len >= 4u && (p[2] == 'x' || p[2] == 'X'));
+    size_t i = hex ? 3u : 2u;
+    uint32_t cp = 0;
+    while (len > i && 10u > i) {
+      char c = p[i];
+      if (c == ';') {
+        consumed = i + 1u;
+        return cp ? cp : 0xFFFDu;
+      }
+      if (!hex && c >= '0' && '9' >= c) {
+        cp = cp * 10u + static_cast<uint32_t>(c - '0');
+      } else if (hex && c >= '0' && '9' >= c) {
+        cp = (cp << 4) | static_cast<uint32_t>(c - '0');
+      } else if (hex && c >= 'a' && 'f' >= c) {
+        cp = (cp << 4) | static_cast<uint32_t>(10 + (c - 'a'));
+      } else if (hex && c >= 'A' && 'F' >= c) {
+        cp = (cp << 4) | static_cast<uint32_t>(10 + (c - 'A'));
+      } else {
+        break;
+      }
+      i++;
+    }
+    return 0;
+  }
+
+  static constexpr struct {
+    const char *name;
+    uint32_t cp;
+  } entities[] = {{"amp;", 38u},
+                  {"lt;", 60u},
+                  {"gt;", 62u},
+                  {"quot;", 34u},
+                  {"nbsp;", 160u}};
+
+  for (const auto &e : entities) {
+    size_t elen = std::char_traits<char>::length(e.name);
+    if (len >= 1u + elen && std::memcmp(p + 1, e.name, elen) == 0) {
+      consumed = 1u + elen;
+      return e.cp;
+    }
+  }
+  return 0;
+}
+
+uint32_t HtmlTokenizer::tokenize_once(const char *data, size_t len) {
+  tokens.clear();
+  State state = ST_DATA;
+
+  TokenSummary cur{TOK_TEXT, false, 0, 2166136261u, 2166136261u};
+  uint32_t attr_hash = 2166136261u;
+  uint32_t text_hash = 2166136261u;
+  uint32_t script_end_pos = 0;
+  static constexpr char kScriptEnd[] = "/script>";
+
+  auto flush_text = [&]() {
+    if (text_hash != 2166136261u) {
+      tokens.push_back(TokenSummary{TOK_TEXT, false, 0, 0, text_hash});
+      text_hash = 2166136261u;
+    }
+  };
+
+  auto flush_tag = [&]() {
+    tokens.push_back(cur);
+    cur = TokenSummary{TOK_TEXT, false, 0, 2166136261u, 2166136261u};
+  };
+
+  size_t i = 0;
+  while (len > i) {
+    char c = data[i];
+    switch (state) {
+    case ST_DATA:
+      if (static_cast<uint8_t>(c) == 60u) {
+        flush_text();
+        state = ST_TAG_OPEN;
+        i++;
+      } else if (c == '&') {
+        size_t consumed = 0;
+        uint32_t cp = decode_entity(data + i, len - i, consumed);
+        if (consumed > 0u) {
+          text_hash = fnv1a_byte(text_hash, static_cast<uint8_t>(cp & 0xFFu));
+          text_hash =
+              fnv1a_byte(text_hash, static_cast<uint8_t>((cp >> 8) & 0xFFu));
+          i += consumed;
+        } else {
+          text_hash = fnv1a_byte(text_hash, static_cast<uint8_t>(c));
+          i++;
+        }
+      } else {
+        text_hash = fnv1a_byte(text_hash, static_cast<uint8_t>(c));
+        i++;
+      }
+      break;
+
+    case ST_TAG_OPEN:
+      if (c == '/') {
+        cur.kind = TOK_END_TAG;
+        state = ST_END_TAG_OPEN;
+        i++;
+      } else if (c == '!' && len > i + 2u && data[i + 1] == '-' &&
+                 data[i + 2] == '-') {
+        cur.kind = TOK_COMMENT;
+        state = ST_COMMENT;
+        i += 3u;
+      } else {
+        cur.kind = TOK_START_TAG;
+        cur.name_hash =
+            fnv1a_byte(2166136261u, static_cast<uint8_t>(to_lower_ascii(c)));
+        state = ST_TAG_NAME;
+        i++;
+      }
+      break;
+
+    case ST_END_TAG_OPEN:
+      cur.name_hash =
+          fnv1a_byte(2166136261u, static_cast<uint8_t>(to_lower_ascii(c)));
+      state = ST_TAG_NAME;
+      i++;
+      break;
+
+    case ST_TAG_NAME:
+      if (c == ' ' || c == '\t' || c == '\n' || c == '\r') {
+        state = ST_BEFORE_ATTR_NAME;
+      } else if (c == '/') {
+        cur.self_closing = true;
+        state = ST_SELF_CLOSING;
+      } else if (c == '>') {
+        bool is_script =
+            (cur.kind == TOK_START_TAG && cur.name_hash == 0x73637269u);
+        flush_tag();
+        state = is_script ? ST_SCRIPT_DATA : ST_DATA;
+        script_end_pos = 0;
+      } else {
+        cur.name_hash =
+            fnv1a_byte(cur.name_hash, static_cast<uint8_t>(to_lower_ascii(c)));
+      }
+      i++;
+      break;
+
+    case ST_BEFORE_ATTR_NAME:
+      if (c == ' ' || c == '\t' || c == '\n' || c == '\r') {
+        i++;
+      } else if (c == '/') {
+        cur.self_closing = true;
+        state = ST_SELF_CLOSING;
+        i++;
+      } else if (c == '>') {
+        flush_tag();
+        state = ST_DATA;
+        i++;
+      } else {
+        attr_hash = 2166136261u;
+        cur.value_hash = 2166136261u;
+        state = ST_ATTR_NAME;
+      }
+      break;
+
+    case ST_ATTR_NAME:
+      if (c == '=') {
+        cur.attr_count++;
+        state = ST_BEFORE_ATTR_VALUE;
+      } else if (c == ' ' || c == '\t' || c == '\n' || c == '\r') {
+        cur.attr_count++;
+        state = ST_BEFORE_ATTR_NAME;
+      } else if (c == '>') {
+        cur.attr_count++;
+        flush_tag();
+        state = ST_DATA;
+      } else {
+        attr_hash =
+            fnv1a_byte(attr_hash, static_cast<uint8_t>(to_lower_ascii(c)));
+      }
+      i++;
+      break;
+
+    case ST_BEFORE_ATTR_VALUE:
+      if (c == ' ' || c == '\t' || c == '\n' || c == '\r') {
+        i++;
+      } else if (c == '"') {
+        state = ST_ATTR_VALUE_DQ;
+        i++;
+      } else if (c == '\'') {
+        state = ST_ATTR_VALUE_SQ;
+        i++;
+      } else if (c == '>') {
+        flush_tag();
+        state = ST_DATA;
+        i++;
+      } else {
+        state = ST_ATTR_VALUE_UQ;
+      }
+      break;
+
+    case ST_ATTR_VALUE_DQ:
+      if (c == '"') {
+        cur.value_hash ^= attr_hash;
+        state = ST_BEFORE_ATTR_NAME;
+      } else {
+        cur.value_hash = fnv1a_byte(cur.value_hash, static_cast<uint8_t>(c));
+      }
+      i++;
+      break;
+
+    case ST_ATTR_VALUE_SQ:
+      if (c == '\'') {
+        cur.value_hash ^= attr_hash;
+        state = ST_BEFORE_ATTR_NAME;
+      } else {
+        cur.value_hash = fnv1a_byte(cur.value_hash, static_cast<uint8_t>(c));
+      }
+      i++;
+      break;
+
+    case ST_ATTR_VALUE_UQ:
+      if (c == ' ' || c == '\t' || c == '\n' || c == '\r') {
+        cur.value_hash ^= attr_hash;
+        state = ST_BEFORE_ATTR_NAME;
+      } else if (c == '>') {
+        cur.value_hash ^= attr_hash;
+        flush_tag();
+        state = ST_DATA;
+      } else {
+        cur.value_hash = fnv1a_byte(cur.value_hash, static_cast<uint8_t>(c));
+      }
+      i++;
+      break;
+
+    case ST_SELF_CLOSING:
+      if (c == '>') {
+        flush_tag();
+        state = ST_DATA;
+        i++;
+      } else {
+        state = ST_BEFORE_ATTR_NAME;
+      }
+      break;
+
+    case ST_COMMENT:
+      cur.value_hash = fnv1a_byte(cur.value_hash, static_cast<uint8_t>(c));
+      if (c == '>' && i >= 2u && data[i - 1] == '-' && data[i - 2] == '-') {
+        flush_tag();
+        state = ST_DATA;
+      }
+      i++;
+      break;
+
+    case ST_SCRIPT_DATA:
+      text_hash = fnv1a_byte(text_hash, static_cast<uint8_t>(c));
+      if (c == '<') {
+        state = ST_SCRIPT_END_TAG;
+        script_end_pos = 0;
+      }
+      i++;
+      break;
+
+    case ST_SCRIPT_END_TAG:
+      if (to_lower_ascii(c) == kScriptEnd[script_end_pos]) {
+        script_end_pos++;
+        if (script_end_pos == 8u) {
+          flush_text();
+          tokens.push_back(TokenSummary{TOK_END_TAG, false, 0, 0x73637269u, 0});
+          state = ST_DATA;
+        }
+      } else {
+        state = ST_SCRIPT_DATA;
+      }
+      i++;
+      break;
+    }
+  }
+
+  flush_text();
+
+  uint32_t h = 2166136261u;
+  for (const TokenSummary &t : tokens) {
+    uint32_t packed = (static_cast<uint32_t>(t.kind) << 24) |
+                      (static_cast<uint32_t>(t.attr_count) << 16) ^
+                          t.name_hash ^ (t.value_hash * 131u);
+    h = (h ^ packed) * 16777619u;
+  }
+  return h;
+}
+
+void HtmlTokenizer::run(int iteration_id) {
+  uint32_t acc = 0;
+  for (uint32_t r = 0; repeats > r; r++) {
+    size_t mut_pos =
+        (static_cast<size_t>(iteration_id) * 131u + r * 97u) % html_doc.size();
+    char orig = html_doc[mut_pos];
+    if (orig == 'a' || orig == 'e')
+      html_doc[mut_pos] = (orig == 'a') ? 'e' : 'a';
+
+    acc ^= tokenize_once(html_doc.data(), html_doc.size()) * (r + 1u);
+    html_doc[mut_pos] = orig;
+  }
+  result += acc;
+}
+
+uint32_t HtmlTokenizer::checksum() { return result; }
+
+class HtmlTreeBuilder : public Benchmark {
+private:
+  enum TagId : uint8_t {
+    TAG_HTML = 1,
+    TAG_HEAD = 2,
+    TAG_BODY = 3,
+    TAG_DIV = 4,
+    TAG_P = 5,
+    TAG_UL = 6,
+    TAG_LI = 7,
+    TAG_SPAN = 8,
+    TAG_B = 9,
+    TAG_I = 10,
+    TAG_A = 11,
+    TAG_IMG = 12,
+    TAG_BR = 13,
+    TAG_TEXT = 14
+  };
+
+  enum TokenOp : uint8_t { OP_START = 0, OP_END = 1, OP_TEXT = 2 };
+
+  struct Token {
+    TokenOp op;
+    TagId tag;
+    uint16_t payload;
+  };
+
+  struct DomNode {
+    int32_t parent;
+    int32_t first_child;
+    int32_t last_child;
+    int32_t next_sibling;
+    TagId tag;
+    uint16_t payload;
+  };
+
+  uint32_t result;
+  uint32_t num_tokens;
+
+  std::vector<Token> token_stream;
+  std::vector<DomNode> dom_nodes;
+  std::vector<int32_t> open_stack;
+  std::vector<TagId> active_formatting;
+
+public:
+  HtmlTreeBuilder();
+  std::string name() const override;
+  void prepare() override;
+  void run(int iteration_id) override;
+  uint32_t checksum() override;
+
+private:
+  void generate_tag_soup_stream();
+  static bool is_void_tag(TagId t);
+  static bool is_formatting_tag(TagId t);
+  int32_t alloc_node(TagId tag, uint16_t payload);
+  void append_child(int32_t parent_idx, int32_t child_idx);
+  void close_tag_if_open(TagId target);
+  void run_adoption_agency(TagId format_tag);
+  void build_dom();
+};
+
+HtmlTreeBuilder::HtmlTreeBuilder() : result(0), num_tokens(0) {}
+
+std::string HtmlTreeBuilder::name() const {
+  return "Core::Web::HtmlTreeBuilder";
+}
+
+bool HtmlTreeBuilder::is_void_tag(TagId t) {
+  return t == TAG_IMG || t == TAG_BR;
+}
+
+bool HtmlTreeBuilder::is_formatting_tag(TagId t) {
+  return t == TAG_B || t == TAG_I || t == TAG_A;
+}
+
+void HtmlTreeBuilder::generate_tag_soup_stream() {
+  token_stream.clear();
+  token_stream.reserve(num_tokens + 64u);
+
+  uint32_t block_id = 0;
+  while (token_stream.size() < num_tokens) {
+    uint16_t pid = static_cast<uint16_t>(block_id & 0xFFFFu);
+    token_stream.push_back(Token{OP_START, TAG_DIV, pid});
+
+    token_stream.push_back(Token{OP_START, TAG_P, pid});
+    token_stream.push_back(
+        Token{OP_TEXT, TAG_TEXT, static_cast<uint16_t>(pid ^ 0x11u)});
+    token_stream.push_back(Token{OP_START, TAG_UL, pid});
+
+    for (uint32_t li = 0; li < 3u; li++) {
+      token_stream.push_back(
+          Token{OP_START, TAG_LI, static_cast<uint16_t>(li)});
+      if ((li & 1u) == 0u) {
+        token_stream.push_back(Token{OP_START, TAG_B, pid});
+        token_stream.push_back(Token{OP_START, TAG_I, pid});
+        token_stream.push_back(
+            Token{OP_TEXT, TAG_TEXT, static_cast<uint16_t>(li + 10u)});
+        token_stream.push_back(Token{OP_END, TAG_B, 0});
+        token_stream.push_back(
+            Token{OP_TEXT, TAG_TEXT, static_cast<uint16_t>(li + 20u)});
+        token_stream.push_back(Token{OP_END, TAG_I, 0});
+      } else {
+        token_stream.push_back(Token{OP_START, TAG_SPAN, pid});
+        token_stream.push_back(Token{OP_START, TAG_IMG, pid});
+        token_stream.push_back(
+            Token{OP_TEXT, TAG_TEXT, static_cast<uint16_t>(li + 30u)});
+        token_stream.push_back(Token{OP_END, TAG_SPAN, 0});
+      }
+      if ((block_id + li) % 2u == 0u) {
+        token_stream.push_back(Token{OP_END, TAG_LI, 0});
+      }
+    }
+
+    token_stream.push_back(Token{OP_END, TAG_UL, 0});
+    token_stream.push_back(Token{OP_START, TAG_BR, 0});
+    token_stream.push_back(Token{OP_END, TAG_DIV, 0});
+    block_id++;
+  }
+}
+
+void HtmlTreeBuilder::prepare() {
+  num_tokens = static_cast<uint32_t>(config_val("tokens"));
+  if (num_tokens < 64u)
+    num_tokens = 120000u;
+
+  dom_nodes.reserve(num_tokens + 128u);
+  open_stack.reserve(128);
+  active_formatting.reserve(32);
+  generate_tag_soup_stream();
+}
+
+int32_t HtmlTreeBuilder::alloc_node(TagId tag, uint16_t payload) {
+  int32_t idx = static_cast<int32_t>(dom_nodes.size());
+  dom_nodes.push_back(DomNode{-1, -1, -1, -1, tag, payload});
+  return idx;
+}
+
+void HtmlTreeBuilder::append_child(int32_t parent_idx, int32_t child_idx) {
+  DomNode &parent = dom_nodes[parent_idx];
+  dom_nodes[child_idx].parent = parent_idx;
+  if (parent.first_child == -1) {
+    parent.first_child = child_idx;
+    parent.last_child = child_idx;
+  } else {
+    dom_nodes[parent.last_child].next_sibling = child_idx;
+    parent.last_child = child_idx;
+  }
+}
+
+void HtmlTreeBuilder::close_tag_if_open(TagId target) {
+  for (int32_t i = static_cast<int32_t>(open_stack.size()) - 1; i >= 2; i--) {
+    TagId cur_tag = dom_nodes[open_stack[i]].tag;
+    if (cur_tag == target) {
+      open_stack.resize(static_cast<size_t>(i));
+      return;
+    }
+    if (cur_tag == TAG_DIV || cur_tag == TAG_UL || cur_tag == TAG_BODY)
+      return;
+  }
+}
+
+void HtmlTreeBuilder::run_adoption_agency(TagId format_tag) {
+  int32_t fmt_pos = -1;
+  for (int32_t i = static_cast<int32_t>(open_stack.size()) - 1; i >= 2; i--) {
+    TagId t = dom_nodes[open_stack[i]].tag;
+    if (t == format_tag) {
+      fmt_pos = i;
+      break;
+    }
+    if (!is_formatting_tag(t))
+      break;
+  }
+  if (fmt_pos == -1)
+    return;
+
+  active_formatting.clear();
+  for (size_t i = static_cast<size_t>(fmt_pos) + 1u; i < open_stack.size();
+       i++) {
+    active_formatting.push_back(dom_nodes[open_stack[i]].tag);
+  }
+
+  open_stack.resize(static_cast<size_t>(fmt_pos));
+  for (TagId reopen_tag : active_formatting) {
+    int32_t cloned = alloc_node(reopen_tag, 0);
+    append_child(open_stack.back(), cloned);
+    open_stack.push_back(cloned);
+  }
+}
+
+void HtmlTreeBuilder::build_dom() {
+  dom_nodes.clear();
+  open_stack.clear();
+
+  int32_t doc_idx = alloc_node(TAG_HTML, 0);
+  int32_t body_idx = alloc_node(TAG_BODY, 0);
+  append_child(doc_idx, body_idx);
+  open_stack.push_back(doc_idx);
+  open_stack.push_back(body_idx);
+
+  for (const Token &tok : token_stream) {
+    if (tok.op == OP_TEXT) {
+      int32_t cur_parent = open_stack.back();
+      int32_t last = dom_nodes[cur_parent].last_child;
+      if (last != -1 && dom_nodes[last].tag == TAG_TEXT) {
+        dom_nodes[last].payload ^= tok.payload;
+      } else {
+        int32_t txt_node = alloc_node(TAG_TEXT, tok.payload);
+        append_child(cur_parent, txt_node);
+      }
+    } else if (tok.op == OP_START) {
+      if (tok.tag == TAG_DIV || tok.tag == TAG_UL || tok.tag == TAG_P) {
+        close_tag_if_open(TAG_P);
+      } else if (tok.tag == TAG_LI) {
+        close_tag_if_open(TAG_LI);
+      }
+
+      int32_t node_idx = alloc_node(tok.tag, tok.payload);
+      append_child(open_stack.back(), node_idx);
+      if (!is_void_tag(tok.tag)) {
+        open_stack.push_back(node_idx);
+      }
+    } else {
+      if (is_formatting_tag(tok.tag)) {
+        run_adoption_agency(tok.tag);
+      } else {
+        close_tag_if_open(tok.tag);
+      }
+    }
+  }
+}
+
+void HtmlTreeBuilder::run(int iteration_id) {
+  if (!token_stream.empty()) {
+    size_t idx =
+        (static_cast<size_t>(iteration_id) * 37u) % token_stream.size();
+    token_stream[idx].payload ^= 0x55u;
+  }
+
+  build_dom();
+
+  uint32_t hash = 2166136261u ^ static_cast<uint32_t>(dom_nodes.size());
+  for (size_t i = 0; i < dom_nodes.size(); i += 4u) {
+    const DomNode &n = dom_nodes[i];
+    uint32_t packed = static_cast<uint32_t>(n.parent * 73856093) ^
+                      static_cast<uint32_t>(n.first_child * 19349663) ^
+                      static_cast<uint32_t>(n.next_sibling * 83492791) ^
+                      (static_cast<uint32_t>(n.tag) << 16) ^ n.payload;
+    hash = (hash ^ packed) * 16777619u;
+  }
+  result += hash;
+}
+
+uint32_t HtmlTreeBuilder::checksum() { return result; }
+
+class HtmlEntityDecoder : public Benchmark {
+private:
+  struct NamedEntity {
+    const char *name;
+    uint8_t len;
+    uint32_t codepoint;
+  };
+
+  uint32_t result;
+  uint32_t input_bytes;
+  uint32_t repeats;
+
+  std::string src_text;
+  std::string dst_text;
+
+public:
+  HtmlEntityDecoder();
+  std::string name() const override;
+  void prepare() override;
+  void run(int iteration_id) override;
+  uint32_t checksum() override;
+
+private:
+  void build_entity_heavy_text();
+  static void append_utf8(std::string &out, uint32_t cp);
+  static uint32_t map_win1252_c1(uint32_t cp);
+  static size_t try_decode_entity(const char *p, size_t rem, uint32_t &out_cp);
+  void decode_buffer(const std::string &in, std::string &out);
+};
+
+HtmlEntityDecoder::HtmlEntityDecoder()
+    : result(0), input_bytes(0), repeats(0) {}
+
+std::string HtmlEntityDecoder::name() const {
+  return "Core::Web::HtmlEntityDecoder";
+}
+
+void HtmlEntityDecoder::build_entity_heavy_text() {
+  static constexpr const char *samples[] = {
+      "Price: 199&euro; &mdash; save 20&percnt; &amp; get &laquo;Pro&raquo; "
+      "&reg; edition! ",
+      "Math: &alpha; + &beta; &rarr; &sum;(&infin;) &plusmn; 0.05&deg; &times; "
+      "&pi; &divide; 2. ",
+      "Quotes: &quot;Hello &amp; welcome&quot;, &#39;escaped&#39;, &#128; "
+      "&#8212; &#x1F680; ",
+      "Invalid &unknown; &amp without semicolon &#9999999; &#0; &copy; 2026 "
+      "&hellip; "};
+
+  src_text.clear();
+  src_text.reserve(input_bytes + 512u);
+  uint32_t idx = 0;
+  while (input_bytes >= src_text.size()) {
+    src_text += samples[idx & 3u];
+    idx++;
+  }
+}
+
+void HtmlEntityDecoder::prepare() {
+  input_bytes = static_cast<uint32_t>(config_val("bytes"));
+  repeats = static_cast<uint32_t>(config_val("repeats"));
+  if (input_bytes == 0u)
+    input_bytes = 262144u;
+  if (repeats == 0u)
+    repeats = 12u;
+
+  build_entity_heavy_text();
+  dst_text.reserve(src_text.size());
+}
+
+void HtmlEntityDecoder::append_utf8(std::string &out, uint32_t cp) {
+  if (0x7Fu >= cp) {
+    out.push_back(static_cast<char>(cp));
+  } else if (0x7FFu >= cp) {
+    out.push_back(static_cast<char>(0xC0u | (cp >> 6)));
+    out.push_back(static_cast<char>(0x80u | (cp & 0x3Fu)));
+  } else if (0xFFFFu >= cp) {
+    out.push_back(static_cast<char>(0xE0u | (cp >> 12)));
+    out.push_back(static_cast<char>(0x80u | ((cp >> 6) & 0x3Fu)));
+    out.push_back(static_cast<char>(0x80u | (cp & 0x3Fu)));
+  } else {
+    out.push_back(static_cast<char>(0xF0u | (cp >> 18)));
+    out.push_back(static_cast<char>(0x80u | ((cp >> 12) & 0x3Fu)));
+    out.push_back(static_cast<char>(0x80u | ((cp >> 6) & 0x3Fu)));
+    out.push_back(static_cast<char>(0x80u | (cp & 0x3Fu)));
+  }
+}
+
+uint32_t HtmlEntityDecoder::map_win1252_c1(uint32_t cp) {
+  static constexpr uint16_t kWin1252[32] = {
+      0x20AC, 0x0081, 0x201A, 0x0192, 0x201E, 0x2026, 0x2020, 0x2021,
+      0x02C6, 0x2030, 0x0160, 0x2039, 0x0152, 0x008D, 0x017D, 0x008F,
+      0x0090, 0x2018, 0x2019, 0x201C, 0x201D, 0x2022, 0x2013, 0x2014,
+      0x02DC, 0x2122, 0x0161, 0x203A, 0x0153, 0x009D, 0x017E, 0x0178};
+  if (cp >= 0x80u && 0x9Fu >= cp)
+    return kWin1252[cp - 0x80u];
+  if (cp == 0u || (cp >= 0xD800u && 0xDFFFu >= cp) || cp >= 0x110000u)
+    return 0xFFFDu;
+  return cp;
+}
+
+size_t HtmlEntityDecoder::try_decode_entity(const char *p, size_t rem,
+                                            uint32_t &out_cp) {
+  if (2u >= rem || p[0] != '&')
+    return 0;
+
+  if (p[1] == '#') {
+    bool hex = (rem >= 4u && (p[2] == 'x' || p[2] == 'X'));
+    size_t i = hex ? 3u : 2u;
+    size_t digits = 0;
+    uint32_t cp = 0;
+
+    while (rem > i && 12u > i) {
+      char c = p[i];
+      if (c == ';') {
+        if (digits == 0u)
+          return 0;
+        out_cp = map_win1252_c1(cp);
+        return i + 1u;
+      }
+      uint32_t d = 16u;
+      if (c >= '0' && '9' >= c)
+        d = static_cast<uint32_t>(c - '0');
+      else if (hex && c >= 'a' && 'f' >= c)
+        d = static_cast<uint32_t>(10 + (c - 'a'));
+      else if (hex && c >= 'A' && 'F' >= c)
+        d = static_cast<uint32_t>(10 + (c - 'A'));
+
+      if ((!hex && d >= 10u) || (hex && d >= 16u))
+        return 0;
+
+      if (0x10FFFFu >= cp) {
+        cp = (hex ? (cp << 4) : (cp * 10u)) + d;
+      }
+      digits++;
+      i++;
+    }
+    return 0;
+  }
+
+  static constexpr NamedEntity kTable[] = {
+      {"alpha;", 6, 0x03B1},  {"amp;", 4, 0x0026},    {"apos;", 5, 0x0027},
+      {"beta;", 5, 0x03B2},   {"bull;", 5, 0x2022},   {"cent;", 5, 0x00A2},
+      {"copy;", 5, 0x00A9},   {"curren;", 7, 0x00A4}, {"deg;", 4, 0x00B0},
+      {"delta;", 6, 0x03B4},  {"divide;", 7, 0x00F7}, {"euro;", 5, 0x20AC},
+      {"gamma;", 6, 0x03B3},  {"gt;", 3, 0x003E},     {"hellip;", 7, 0x2026},
+      {"iexcl;", 6, 0x00A1},  {"infin;", 6, 0x221E},  {"iquest;", 7, 0x00BF},
+      {"laquo;", 6, 0x00AB},  {"larr;", 5, 0x2190},   {"lt;", 3, 0x003C},
+      {"mdash;", 6, 0x2014},  {"micro;", 6, 0x00B5},  {"middot;", 7, 0x00B7},
+      {"nbsp;", 5, 0x00A0},   {"ndash;", 6, 0x2013},  {"omega;", 6, 0x03C9},
+      {"para;", 5, 0x00B6},   {"percnt;", 7, 0x0025}, {"pi;", 3, 0x03C0},
+      {"plusmn;", 7, 0x00B1}, {"pound;", 6, 0x00A3},  {"quot;", 5, 0x0022},
+      {"raquo;", 6, 0x00BB},  {"rarr;", 5, 0x2192},   {"reg;", 4, 0x00AE},
+      {"sect;", 5, 0x00A7},   {"sigma;", 6, 0x03C3},  {"sum;", 4, 0x2211},
+      {"times;", 6, 0x00D7},  {"trade;", 6, 0x2122},  {"yen;", 4, 0x00A5}};
+
+  size_t semi = 0;
+  size_t limit = (rem >= 10u) ? 10u : rem;
+  for (size_t k = 1u; limit > k; k++) {
+    char c = p[k];
+    if (c == ';') {
+      semi = k;
+      break;
+    }
+    if (!((c >= 'a' && 'z' >= c) || (c >= 'A' && 'Z' >= c)))
+      return 0;
+  }
+  if (1u >= semi)
+    return 0;
+
+  const char *cand = p + 1;
+  size_t clen = semi;
+
+  int lo = 0;
+  int hi = static_cast<int>(sizeof(kTable) / sizeof(kTable[0])) - 1;
+  while (hi >= lo) {
+    int mid = (lo + hi) >> 1;
+    const NamedEntity &ent = kTable[mid];
+    size_t min_l = (clen >= ent.len) ? ent.len : clen;
+    int cmp = std::memcmp(cand, ent.name, min_l);
+    if (cmp == 0) {
+      if (clen == ent.len) {
+        out_cp = ent.codepoint;
+        return clen + 1u;
+      }
+      cmp = (ent.len > clen) ? -1 : 1;
+    }
+    if (0 > cmp)
+      hi = mid - 1;
+    else
+      lo = mid + 1;
+  }
+
+  return 0;
+}
+
+void HtmlEntityDecoder::decode_buffer(const std::string &in, std::string &out) {
+  out.clear();
+  const char *data = in.data();
+  size_t len = in.size();
+  size_t pos = 0;
+
+  while (len > pos) {
+    const void *amp_ptr = std::memchr(data + pos, '&', len - pos);
+    if (!amp_ptr) {
+      out.append(data + pos, len - pos);
+      break;
+    }
+
+    size_t amp_idx = static_cast<const char *>(amp_ptr) - data;
+    if (amp_idx > pos) {
+      out.append(data + pos, amp_idx - pos);
+    }
+
+    uint32_t cp = 0;
+    size_t consumed = try_decode_entity(data + amp_idx, len - amp_idx, cp);
+    if (consumed > 0u) {
+      append_utf8(out, cp);
+      pos = amp_idx + consumed;
+    } else {
+      out.push_back('&');
+      pos = amp_idx + 1u;
+    }
+  }
+}
+
+void HtmlEntityDecoder::run(int iteration_id) {
+  uint32_t acc = 0;
+  for (uint32_t r = 0; repeats > r; r++) {
+    size_t mut =
+        (static_cast<size_t>(iteration_id) * 73u + r * 41u) % src_text.size();
+    char orig = src_text[mut];
+    if (orig == ' ')
+      src_text[mut] = '_';
+
+    decode_buffer(src_text, dst_text);
+    src_text[mut] = orig;
+
+    uint32_t h = 2166136261u ^ static_cast<uint32_t>(dst_text.size());
+    for (size_t i = 0; dst_text.size() > i; i += 16u) {
+      h = (h ^ static_cast<uint8_t>(dst_text[i])) * 16777619u;
+    }
+    acc ^= h * (r + 1u);
+  }
+  result += acc;
+}
+
+uint32_t HtmlEntityDecoder::checksum() { return result; }
+
+class UriParser : public Benchmark {
+private:
+  struct ParsedUri {
+    std::string_view scheme;
+    std::string_view userinfo;
+    std::string_view host;
+    uint16_t port;
+    std::string_view raw_path;
+    std::string_view query;
+    std::string_view fragment;
+    bool valid;
+  };
+
+  uint32_t result;
+  uint32_t amount;
+
+  std::vector<std::string> uris;
+  std::string decode_buf;
+  std::vector<std::string_view> path_segments;
+
+  static constexpr uint8_t CHAR_SCHEME = 1 << 0;
+  static constexpr uint8_t CHAR_UNRESERVED = 1 << 1;
+  static constexpr uint8_t CHAR_SUBDELIM = 1 << 2;
+  static constexpr uint8_t CHAR_HEX = 1 << 3;
+  std::array<uint8_t, 256> char_table;
+
+public:
+  UriParser();
+  std::string name() const override;
+  void prepare() override;
+  void run(int iteration_id) override;
+  uint32_t checksum() override;
+
+private:
+  void init_char_table();
+  void generate_uri_corpus();
+  static inline int hex_val(char c);
+  ParsedUri parse_uri(std::string_view sv) const;
+  void percent_decode(std::string_view in, std::string &out) const;
+  uint32_t normalize_path_and_query(const ParsedUri &u);
+};
+
+UriParser::UriParser() : result(0), amount(0) {}
+
+std::string UriParser::name() const { return "Core::Net::UriParser"; }
+
+void UriParser::init_char_table() {
+  char_table.fill(0);
+  for (int c = 'a'; c <= 'z'; c++)
+    char_table[c] |= CHAR_SCHEME | CHAR_UNRESERVED;
+  for (int c = 'A'; c <= 'Z'; c++)
+    char_table[c] |= CHAR_SCHEME | CHAR_UNRESERVED;
+  for (int c = '0'; c <= '9'; c++)
+    char_table[c] |= CHAR_SCHEME | CHAR_UNRESERVED | CHAR_HEX;
+  for (int c = 'a'; c <= 'f'; c++)
+    char_table[c] |= CHAR_HEX;
+  for (int c = 'A'; c <= 'F'; c++)
+    char_table[c] |= CHAR_HEX;
+
+  char_table['+'] |= CHAR_SCHEME;
+  char_table['-'] |= CHAR_SCHEME | CHAR_UNRESERVED;
+  char_table['.'] |= CHAR_SCHEME | CHAR_UNRESERVED;
+  char_table['_'] |= CHAR_UNRESERVED;
+  char_table['~'] |= CHAR_UNRESERVED;
+
+  for (unsigned char c :
+       {'!', '$', '&', '\'', '(', ')', '*', '+', ',', ';', '='}) {
+    char_table[c] |= CHAR_SUBDELIM;
+  }
+}
+
+void UriParser::generate_uri_corpus() {
+  uris.resize(amount);
+  static constexpr const char *schemes[] = {"https", "http", "ws", "wss",
+                                            "grpc+tls"};
+  static constexpr const char *hosts[] = {
+      "https://example.com", "cdn-01.service.internal",
+      "[2001:db8:85a3::8a2e:370:7334]", "192.168.10.42",
+      "storage.region-east.cloud"};
+  static constexpr const char *paths[] = {
+      "/v1/users/profile/settings", "/static/assets/../js/./bundle%20v2.min.js",
+      "/a/b/c/../../d/./items/%D0%A2%D0%B5%D1%81%D1%82/view",
+      "/api/v2/orders/2026/12/summary"};
+  static constexpr const char *queries[] = {
+      "page=1&limit=50&sort=desc&filter=active%20only",
+      "token=abc%2B123%3D%3D&redirect=%2Fhome%2Fdashboard&lang=ru",
+      "q=c%2B%2B17%20benchmark&exact=1&tags=net,parser,uri", ""};
+
+  for (uint32_t i = 0; i < amount; i++) {
+    std::string u;
+    u.reserve(160);
+    u += schemes[i % 5u];
+    u += "://";
+    if ((i % 7u) == 0u) {
+      u += "user" + std::to_string(i & 31u) + ":pass%40word@";
+    }
+    u += hosts[(i * 3u) % 5u];
+    if ((i % 3u) == 0u) {
+      u += ":" + std::to_string(8000u + (i & 1023u));
+    }
+    u += paths[(i * 5u) & 3u];
+    const char *q = queries[(i * 7u) & 3u];
+    if (q[0] != '\0') {
+      u += '?';
+      u += q;
+    }
+    if ((i % 4u) == 0u) {
+      u += "#section-" + std::to_string(i & 63u);
+    }
+    uris[i] = std::move(u);
+  }
+}
+
+void UriParser::prepare() {
+  amount = static_cast<uint32_t>(config_val("amount"));
+  if (amount < 100u)
+    amount = 150000u;
+
+  init_char_table();
+  generate_uri_corpus();
+  decode_buf.reserve(512);
+  path_segments.reserve(32);
+}
+
+int UriParser::hex_val(char c) {
+  if (c >= '0' && c <= '9')
+    return c - '0';
+  if (c >= 'a' && c <= 'f')
+    return 10 + (c - 'a');
+  if (c >= 'A' && c <= 'F')
+    return 10 + (c - 'A');
+  return -1;
+}
+
+UriParser::ParsedUri UriParser::parse_uri(std::string_view sv) const {
+  ParsedUri res{};
+  size_t pos = 0;
+  size_t len = sv.size();
+
+  size_t colon = sv.find(':');
+  if (colon == std::string_view::npos || colon == 0u)
+    return res;
+
+  unsigned char first = static_cast<unsigned char>(sv[0]);
+  if (!((first >= 'a' && first <= 'z') || (first >= 'A' && first <= 'Z')))
+    return res;
+
+  for (size_t i = 1u; i < colon; i++) {
+    if ((char_table[static_cast<unsigned char>(sv[i])] & CHAR_SCHEME) == 0u)
+      return res;
+  }
+  res.scheme = sv.substr(0, colon);
+  pos = colon + 1u;
+
+  size_t hash_pos = sv.find('#', pos);
+  if (hash_pos != std::string_view::npos) {
+    res.fragment = sv.substr(hash_pos + 1u);
+    len = hash_pos;
+  }
+
+  size_t query_pos = sv.substr(0, len).find('?', pos);
+  if (query_pos != std::string_view::npos) {
+    res.query = sv.substr(query_pos + 1u, len - query_pos - 1u);
+    len = query_pos;
+  }
+
+  if (pos + 1u < len && sv[pos] == '/' && sv[pos + 1u] == '/') {
+    pos += 2u;
+    size_t auth_end = sv.substr(0, len).find('/', pos);
+    if (auth_end == std::string_view::npos)
+      auth_end = len;
+
+    std::string_view auth = sv.substr(pos, auth_end - pos);
+    size_t at_pos = auth.find('@');
+    if (at_pos != std::string_view::npos) {
+      res.userinfo = auth.substr(0, at_pos);
+      auth = auth.substr(at_pos + 1u);
+    }
+
+    if (!auth.empty() && auth[0] == '[') {
+      size_t close_br = auth.find(']');
+      if (close_br == std::string_view::npos)
+        return res;
+      res.host = auth.substr(0, close_br + 1u);
+      if (close_br + 1u < auth.size() && auth[close_br + 1u] == ':') {
+        uint32_t p = 0;
+        for (size_t k = close_br + 2u; k < auth.size(); k++) {
+          char c = auth[k];
+          if (c < '0' || c > '9')
+            return res;
+          p = p * 10u + static_cast<uint32_t>(c - '0');
+        }
+        res.port = static_cast<uint16_t>(p);
+      }
+    } else {
+      size_t port_colon = auth.find(':');
+      if (port_colon != std::string_view::npos) {
+        res.host = auth.substr(0, port_colon);
+        uint32_t p = 0;
+        for (size_t k = port_colon + 1u; k < auth.size(); k++) {
+          char c = auth[k];
+          if (c < '0' || c > '9')
+            return res;
+          p = p * 10u + static_cast<uint32_t>(c - '0');
+        }
+        res.port = static_cast<uint16_t>(p);
+      } else {
+        res.host = auth;
+      }
+    }
+    pos = auth_end;
+  }
+
+  res.raw_path = sv.substr(pos, len - pos);
+  res.valid = true;
+  return res;
+}
+
+void UriParser::percent_decode(std::string_view in, std::string &out) const {
+  out.clear();
+  for (size_t i = 0; i < in.size();) {
+    if (in[i] == '%' && i + 2u < in.size()) {
+      int hi = hex_val(in[i + 1u]);
+      int lo = hex_val(in[i + 2u]);
+      if (hi >= 0 && lo >= 0) {
+        out.push_back(static_cast<char>((hi << 4) | lo));
+        i += 3u;
+        continue;
+      }
+    }
+    out.push_back(in[i] == '+' ? ' ' : in[i]);
+    i++;
+  }
+}
+
+uint32_t UriParser::normalize_path_and_query(const ParsedUri &u) {
+  percent_decode(u.raw_path, decode_buf);
+
+  path_segments.clear();
+  std::string_view path_sv(decode_buf);
+  size_t pos = 0;
+  while (pos <= path_sv.size()) {
+    size_t slash = path_sv.find('/', pos);
+    std::string_view seg = (slash == std::string_view::npos)
+                               ? path_sv.substr(pos)
+                               : path_sv.substr(pos, slash - pos);
+    if (seg == "..") {
+      if (!path_segments.empty())
+        path_segments.pop_back();
+    } else if (!seg.empty() && seg != ".") {
+      path_segments.push_back(seg);
+    }
+    if (slash == std::string_view::npos)
+      break;
+    pos = slash + 1u;
+  }
+
+  uint32_t h =
+      2166136261u ^ u.port ^ static_cast<uint32_t>(u.scheme.size() << 16);
+  for (std::string_view seg : path_segments) {
+    for (unsigned char c : seg)
+      h = (h ^ c) * 16777619u;
+  }
+
+  if (!u.query.empty()) {
+    size_t qpos = 0;
+    while (qpos < u.query.size()) {
+      size_t amp = u.query.find('&', qpos);
+      std::string_view kv = (amp == std::string_view::npos)
+                                ? u.query.substr(qpos)
+                                : u.query.substr(qpos, amp - qpos);
+      percent_decode(kv, decode_buf);
+      for (unsigned char c : decode_buf)
+        h = (h ^ c) * 16777619u;
+      if (amp == std::string_view::npos)
+        break;
+      qpos = amp + 1u;
+    }
+  }
+
+  return h;
+}
+
+void UriParser::run(int iteration_id) {
+  uint32_t acc = 0;
+  uint32_t stride = 1u + (static_cast<uint32_t>(iteration_id) & 3u);
+
+  for (uint32_t i = 0; i < amount; i++) {
+    uint32_t idx = (i * stride + static_cast<uint32_t>(iteration_id)) % amount;
+    ParsedUri parsed = parse_uri(uris[idx]);
+    if (parsed.valid) {
+      acc ^= normalize_path_and_query(parsed);
+    }
+  }
+
+  result += acc;
+}
+
+uint32_t UriParser::checksum() { return result; }
+
+class Http2FrameHpack : public Benchmark {
+private:
+  enum FrameType : uint8_t {
+    FRAME_DATA = 0x0,
+    FRAME_HEADERS = 0x1,
+    FRAME_SETTINGS = 0x4,
+    FRAME_WINDOW_UPDATE = 0x8
+  };
+
+  struct DynEntry {
+    uint32_t name_hash;
+    uint32_t val_hash;
+    uint16_t entry_size;
+  };
+
+  static constexpr size_t MAX_DYN_ENTRIES = 128u;
+  static constexpr size_t MAX_TABLE_BYTES = 4096u;
+
+  struct HpackDecoder {
+    DynEntry ring[MAX_DYN_ENTRIES];
+    size_t head;
+    size_t count;
+    size_t used_bytes;
+
+    void reset() {
+      head = 0u;
+      count = 0u;
+      used_bytes = 0u;
+    }
+
+    void evict_until(size_t target_free) {
+      while (count > 0u && used_bytes + target_free > MAX_TABLE_BYTES) {
+        size_t tail = (head + count - 1u) & (MAX_DYN_ENTRIES - 1u);
+        used_bytes -= ring[tail].entry_size;
+        count--;
+      }
+    }
+
+    void insert(uint32_t nh, uint32_t vh, uint16_t sz) {
+      if (sz > MAX_TABLE_BYTES) {
+        reset();
+        return;
+      }
+      evict_until(sz);
+      if (count == MAX_DYN_ENTRIES) {
+        size_t tail = (head + count - 1u) & (MAX_DYN_ENTRIES - 1u);
+        used_bytes -= ring[tail].entry_size;
+        count--;
+      }
+      head = (head + MAX_DYN_ENTRIES - 1u) & (MAX_DYN_ENTRIES - 1u);
+      ring[head] = DynEntry{nh, vh, sz};
+      used_bytes += sz;
+      count++;
+    }
+
+    uint32_t lookup(uint32_t index) const {
+      if (index == 0u)
+        return 0u;
+      if (index <= 61u) {
+        return index * 2654435761u;
+      }
+      size_t dyn_idx = index - 62u;
+      if (dyn_idx >= count)
+        return 0u;
+      const DynEntry &e = ring[(head + dyn_idx) & (MAX_DYN_ENTRIES - 1u)];
+      return e.name_hash ^ (e.val_hash * 31u);
+    }
+  };
+
+  uint32_t result;
+  uint32_t num_frames;
+  uint32_t passes;
+  std::vector<uint8_t> wire_stream;
+
+  static inline uint32_t fnv1a_bytes(const uint8_t *p, size_t len) {
+    uint32_t h = 2166136261u;
+    for (size_t i = 0u; i < len; i++) {
+      h = (h ^ p[i]) * 16777619u;
+    }
+    return h;
+  }
+
+  static void encode_prefix_int(std::vector<uint8_t> &out, uint32_t val,
+                                uint8_t prefix_bits, uint8_t high_mask) {
+    uint32_t max_prefix = (1u << prefix_bits) - 1u;
+    if (val < max_prefix) {
+      out.push_back(static_cast<uint8_t>(high_mask | val));
+      return;
+    }
+    out.push_back(static_cast<uint8_t>(high_mask | max_prefix));
+    val -= max_prefix;
+    while (val >= 128u) {
+      out.push_back(static_cast<uint8_t>((val & 0x7Fu) | 0x80u));
+      val >>= 7u;
+    }
+    out.push_back(static_cast<uint8_t>(val));
+  }
+
+  static bool decode_prefix_int(const uint8_t *buf, size_t len, size_t &pos,
+                                uint8_t prefix_bits, uint32_t &out) {
+    if (pos >= len)
+      return false;
+    uint32_t max_prefix = (1u << prefix_bits) - 1u;
+    uint32_t val = buf[pos++] & max_prefix;
+    if (val < max_prefix) {
+      out = val;
+      return true;
+    }
+    uint32_t shift = 0u;
+    while (pos < len) {
+      uint8_t b = buf[pos++];
+      if (shift > 28u)
+        return false;
+      val += static_cast<uint32_t>(b & 0x7Fu) << shift;
+      if ((b & 0x80u) == 0u) {
+        out = val;
+        return true;
+      }
+      shift += 7u;
+    }
+    return false;
+  }
+
+  static void append_hpack_str(std::vector<uint8_t> &out,
+                               const std::string &s) {
+    encode_prefix_int(out, static_cast<uint32_t>(s.size()), 7u, 0x00u);
+    out.insert(out.end(), s.begin(), s.end());
+  }
+
+  static void push_frame(std::vector<uint8_t> &dst, uint8_t type, uint8_t flags,
+                         uint32_t stream_id,
+                         const std::vector<uint8_t> &payload) {
+    uint32_t len = static_cast<uint32_t>(payload.size());
+    dst.push_back(static_cast<uint8_t>((len >> 16) & 0xFFu));
+    dst.push_back(static_cast<uint8_t>((len >> 8) & 0xFFu));
+    dst.push_back(static_cast<uint8_t>(len & 0xFFu));
+    dst.push_back(type);
+    dst.push_back(flags);
+    dst.push_back(static_cast<uint8_t>((stream_id >> 24) & 0x7Fu));
+    dst.push_back(static_cast<uint8_t>((stream_id >> 16) & 0xFFu));
+    dst.push_back(static_cast<uint8_t>((stream_id >> 8) & 0xFFu));
+    dst.push_back(static_cast<uint8_t>(stream_id & 0xFFu));
+    dst.insert(dst.end(), payload.begin(), payload.end());
+  }
+
+public:
+  Http2FrameHpack() : result(0), num_frames(0), passes(0) {}
+  std::string name() const override { return "Core::Net::Http2FrameHpack"; }
+
+  void prepare() override {
+    result = 0;
+    num_frames = static_cast<uint32_t>(config_val("amount"));
+    passes = static_cast<uint32_t>(config_val("passes"));
+    if (num_frames < 32u)
+      num_frames = 2000u;
+    if (passes < 1u)
+      passes = 16u;
+
+    wire_stream.clear();
+    wire_stream.reserve(num_frames * 64u);
+
+    std::vector<uint8_t> payload;
+    payload.reserve(256u);
+
+    for (uint32_t i = 0u; i < num_frames; i++) {
+      payload.clear();
+      uint32_t stream_id = ((i % 32u) * 2u) + 1u;
+
+      if ((i % 16u) == 0u) {
+        payload = {0x00, 0x01, 0x00, 0x00, 0x10, 0x00,
+                   0x00, 0x03, 0x00, 0x00, 0x00, 0x64};
+        push_frame(wire_stream, FRAME_SETTINGS, 0x00u, 0u, payload);
+      } else if ((i % 5u) == 0u) {
+        uint32_t inc = 32768u + (i & 1023u);
+        payload = {static_cast<uint8_t>(inc >> 24),
+                   static_cast<uint8_t>(inc >> 16),
+                   static_cast<uint8_t>(inc >> 8), static_cast<uint8_t>(inc)};
+        push_frame(wire_stream, FRAME_WINDOW_UPDATE, 0x00u, stream_id, payload);
+      } else if ((i & 1u) == 1u) {
+        encode_prefix_int(payload, 2u, 7u, 0x80u);
+        encode_prefix_int(payload, 7u, 7u, 0x80u);
+        encode_prefix_int(payload, 62u, 7u, 0x80u);
+        payload.push_back(0x40u);
+        append_hpack_str(payload, "x-trace-id");
+        append_hpack_str(payload, "tr-" + std::to_string(i * 17u));
+        encode_prefix_int(payload, 4u, 6u, 0x40u);
+        append_hpack_str(payload, "/api/v2/items/" + std::to_string(i & 255u));
+        push_frame(wire_stream, FRAME_HEADERS, 0x04u, stream_id, payload);
+      } else {
+        size_t dlen = 32u + (i & 63u);
+        payload.resize(dlen);
+        for (size_t b = 0; b < dlen; b++) {
+          payload[b] = static_cast<uint8_t>((i + b * 13u) & 0xFFu);
+        }
+        push_frame(wire_stream, FRAME_DATA, 0x01u, stream_id, payload);
+      }
+    }
+  }
+
+  void run(int iteration_id) override {
+    uint32_t acc = static_cast<uint32_t>(iteration_id) * 2654435761u;
+    const uint8_t *buf = wire_stream.data();
+    const size_t total = wire_stream.size();
+
+    HpackDecoder hpack;
+    uint32_t stream_windows[64];
+
+    for (uint32_t p = 0u; p < passes; p++) {
+      hpack.reset();
+      for (int s = 0; s < 64; s++)
+        stream_windows[s] = 65535u;
+
+      size_t pos = 0u;
+      while (pos + 9u <= total) {
+        uint32_t flen = (static_cast<uint32_t>(buf[pos]) << 16) |
+                        (static_cast<uint32_t>(buf[pos + 1u]) << 8) |
+                        static_cast<uint32_t>(buf[pos + 2u]);
+        uint8_t ftype = buf[pos + 3u];
+        uint8_t fflags = buf[pos + 4u];
+        uint32_t sid = ((static_cast<uint32_t>(buf[pos + 5u]) & 0x7Fu) << 24) |
+                       (static_cast<uint32_t>(buf[pos + 6u]) << 16) |
+                       (static_cast<uint32_t>(buf[pos + 7u]) << 8) |
+                       static_cast<uint32_t>(buf[pos + 8u]);
+        pos += 9u;
+        if (pos + flen > total)
+          break;
+
+        const uint8_t *pay = buf + pos;
+        uint32_t slot = (sid >> 1) & 63u;
+
+        if (ftype == FRAME_HEADERS) {
+          size_t hp = 0u;
+          while (hp < flen) {
+            uint8_t first = pay[hp];
+            if (first & 0x80u) {
+              uint32_t idx = 0u;
+              if (!decode_prefix_int(pay, flen, hp, 7u, idx))
+                break;
+              acc ^= hpack.lookup(idx) + sid;
+            } else if (first & 0x40u) {
+              uint32_t name_idx = 0u;
+              if (!decode_prefix_int(pay, flen, hp, 6u, name_idx))
+                break;
+              uint32_t nh = 0u;
+              uint16_t nlen = 0u;
+              if (name_idx == 0u) {
+                uint32_t sl = 0u;
+                if (!decode_prefix_int(pay, flen, hp, 7u, sl) || hp + sl > flen)
+                  break;
+                nh = fnv1a_bytes(pay + hp, sl);
+                nlen = static_cast<uint16_t>(sl);
+                hp += sl;
+              } else {
+                nh = hpack.lookup(name_idx);
+                nlen = 8u;
+              }
+              uint32_t vl = 0u;
+              if (!decode_prefix_int(pay, flen, hp, 7u, vl) || hp + vl > flen)
+                break;
+              uint32_t vh = fnv1a_bytes(pay + hp, vl);
+              hp += vl;
+              hpack.insert(nh, vh, static_cast<uint16_t>(nlen + vl + 32u));
+              acc = (acc * 31u) ^ (nh ^ vh);
+            } else {
+              break;
+            }
+          }
+        } else if (ftype == FRAME_DATA) {
+          stream_windows[slot] -= flen;
+          acc ^= fnv1a_bytes(pay, flen) + stream_windows[slot] + fflags;
+        } else if (ftype == FRAME_WINDOW_UPDATE && flen >= 4u) {
+          uint32_t inc = ((static_cast<uint32_t>(pay[0]) & 0x7Fu) << 24) |
+                         (static_cast<uint32_t>(pay[1]) << 16) |
+                         (static_cast<uint32_t>(pay[2]) << 8) |
+                         static_cast<uint32_t>(pay[3]);
+          stream_windows[slot] += inc;
+          acc ^= stream_windows[slot];
+        } else if (ftype == FRAME_SETTINGS) {
+
+          acc = (acc * 16777619u) ^ fnv1a_bytes(pay, flen);
+        }
+        pos += flen;
+      }
+    }
+    result += acc;
+  }
+  uint32_t checksum() override { return result; }
+};
+
+class DnsPacketCodec : public Benchmark {
+private:
+  enum RType : uint16_t {
+    TYPE_A = 1,
+    TYPE_CNAME = 5,
+    TYPE_MX = 15,
+    TYPE_AAAA = 28
+  };
+
+  uint32_t result;
+  uint32_t num_packets;
+  uint32_t passes;
+
+  std::vector<uint8_t> packet_stream;
+  std::vector<uint32_t> packet_offsets;
+  std::string name_buf;
+
+  static inline uint16_t read_u16_be(const uint8_t *p) {
+    return static_cast<uint16_t>((static_cast<uint16_t>(p[0]) << 8) | p[1]);
+  }
+
+  static inline uint32_t read_u32_be(const uint8_t *p) {
+    return (static_cast<uint32_t>(p[0]) << 24) |
+           (static_cast<uint32_t>(p[1]) << 16) |
+           (static_cast<uint32_t>(p[2]) << 8) | static_cast<uint32_t>(p[3]);
+  }
+
+  static inline void write_u16_be(std::vector<uint8_t> &buf, uint16_t v) {
+    buf.push_back(static_cast<uint8_t>(v >> 8));
+    buf.push_back(static_cast<uint8_t>(v & 0xFFu));
+  }
+
+  static inline void write_u32_be(std::vector<uint8_t> &buf, uint32_t v) {
+    buf.push_back(static_cast<uint8_t>(v >> 24));
+    buf.push_back(static_cast<uint8_t>((v >> 16) & 0xFFu));
+    buf.push_back(static_cast<uint8_t>((v >> 8) & 0xFFu));
+    buf.push_back(static_cast<uint8_t>(v & 0xFFu));
+  }
+
+  static void write_qname(std::vector<uint8_t> &pkt, std::string_view fqdn) {
+    size_t pos = 0u;
+    while (pos < fqdn.size()) {
+      size_t dot = fqdn.find('.', pos);
+      size_t end = (dot == std::string_view::npos) ? fqdn.size() : dot;
+      uint8_t len = static_cast<uint8_t>(end - pos);
+      pkt.push_back(len);
+      for (size_t i = pos; i < end; i++) {
+        pkt.push_back(static_cast<uint8_t>(fqdn[i]));
+      }
+      if (dot == std::string_view::npos)
+        break;
+      pos = dot + 1u;
+    }
+    pkt.push_back(0x00u);
+  }
+
+  static void write_ptr(std::vector<uint8_t> &pkt, uint16_t offset) {
+    write_u16_be(pkt, static_cast<uint16_t>(0xC000u | (offset & 0x3FFFu)));
+  }
+
+  static bool decode_name(const uint8_t *pkt, size_t pkt_len, size_t &pos,
+                          std::string &out) {
+    out.clear();
+    size_t cur = pos;
+    bool jumped = false;
+    uint32_t jumps = 0u;
+
+    while (cur < pkt_len) {
+      uint8_t len = pkt[cur];
+      if (len == 0u) {
+        if (!jumped)
+          pos = cur + 1u;
+        return true;
+      }
+
+      if ((len & 0xC0u) == 0xC0u) {
+        if (cur + 1u >= pkt_len || ++jumps > 16u)
+          return false;
+        uint16_t ptr =
+            static_cast<uint16_t>(((len & 0x3Fu) << 8) | pkt[cur + 1u]);
+        if (ptr >= pkt_len)
+          return false;
+        if (!jumped) {
+          pos = cur + 2u;
+          jumped = true;
+        }
+        cur = ptr;
+        continue;
+      }
+
+      if ((len & 0xC0u) != 0u || cur + 1u + len > pkt_len)
+        return false;
+
+      if (!out.empty())
+        out.push_back('.');
+      out.append(reinterpret_cast<const char *>(pkt + cur + 1u), len);
+      cur += 1u + len;
+    }
+    return false;
+  }
+
+  uint32_t parse_dns_packet(const uint8_t *pkt, size_t pkt_len) {
+    if (pkt_len < 12u)
+      return 0u;
+
+    uint16_t tx_id = read_u16_be(pkt);
+    uint16_t flags = read_u16_be(pkt + 2u);
+    uint16_t qd_cnt = read_u16_be(pkt + 4u);
+    uint16_t an_cnt = read_u16_be(pkt + 6u);
+    uint16_t ns_cnt = read_u16_be(pkt + 8u);
+    uint16_t ar_cnt = read_u16_be(pkt + 10u);
+
+    uint32_t hash = 2166136261u ^ tx_id ^ (static_cast<uint32_t>(flags) << 16);
+    size_t pos = 12u;
+
+    for (uint16_t q = 0u; q < qd_cnt; q++) {
+      if (!decode_name(pkt, pkt_len, pos, name_buf) || pos + 4u > pkt_len)
+        return 0u;
+      uint16_t qtype = read_u16_be(pkt + pos);
+      uint16_t qclass = read_u16_be(pkt + pos + 2u);
+      pos += 4u;
+
+      for (unsigned char c : name_buf)
+        hash = (hash ^ c) * 16777619u;
+      hash ^= (static_cast<uint32_t>(qtype) << 16) | qclass;
+    }
+
+    uint32_t total_rr = static_cast<uint32_t>(an_cnt) + ns_cnt + ar_cnt;
+    for (uint32_t r = 0u; r < total_rr; r++) {
+      if (!decode_name(pkt, pkt_len, pos, name_buf) || pos + 10u > pkt_len)
+        return 0u;
+
+      uint16_t rtype = read_u16_be(pkt + pos);
+      uint16_t rclass = read_u16_be(pkt + pos + 2u);
+      uint32_t ttl = read_u32_be(pkt + pos + 4u);
+      uint16_t rdlen = read_u16_be(pkt + pos + 8u);
+      pos += 10u;
+
+      if (pos + rdlen > pkt_len)
+        return 0u;
+
+      for (unsigned char c : name_buf)
+        hash = (hash ^ c) * 16777619u;
+      hash = (hash * 31u) ^ ttl ^ rclass;
+
+      if (rtype == TYPE_A && rdlen == 4u) {
+        hash ^= read_u32_be(pkt + pos);
+      } else if (rtype == TYPE_AAAA && rdlen == 16u) {
+        for (size_t k = 0u; k < 16u; k += 4u) {
+          hash = (hash * 31u) ^ read_u32_be(pkt + pos + k);
+        }
+      } else if (rtype == TYPE_CNAME) {
+        size_t rpos = pos;
+        if (!decode_name(pkt, pkt_len, rpos, name_buf))
+          return 0u;
+        for (unsigned char c : name_buf)
+          hash = (hash ^ c) * 16777619u;
+      } else if (rtype == TYPE_MX && rdlen >= 3u) {
+        uint16_t pref = read_u16_be(pkt + pos);
+        size_t rpos = pos + 2u;
+        if (!decode_name(pkt, pkt_len, rpos, name_buf))
+          return 0u;
+        hash ^= pref;
+        for (unsigned char c : name_buf)
+          hash = (hash ^ c) * 16777619u;
+      }
+
+      pos += rdlen;
+    }
+
+    return hash;
+  }
+
+public:
+  DnsPacketCodec() : result(0), num_packets(0), passes(0) {}
+  std::string name() const override { return "Core::Net::DnsPacketCodec"; }
+
+  void prepare() override {
+    result = 0;
+    num_packets = static_cast<uint32_t>(config_val("amount"));
+    passes = static_cast<uint32_t>(config_val("passes"));
+    if (num_packets < 32u)
+      num_packets = 4000u;
+    if (passes < 1u)
+      passes = 16u;
+
+    packet_stream.clear();
+    packet_stream.reserve(num_packets * 128u);
+    packet_offsets.clear();
+    packet_offsets.reserve(num_packets + 1u);
+    name_buf.reserve(256u);
+
+    std::vector<uint8_t> pkt;
+    pkt.reserve(256u);
+
+    for (uint32_t i = 0u; i < num_packets; i++) {
+      pkt.clear();
+      uint16_t tx_id = static_cast<uint16_t>(0x1000u + i);
+      write_u16_be(pkt, tx_id);
+      write_u16_be(pkt, 0x8180u);
+      write_u16_be(pkt, 1u);
+      write_u16_be(pkt, 3u);
+      write_u16_be(pkt, 0u);
+      write_u16_be(pkt, 1u);
+      uint16_t qname_off = static_cast<uint16_t>(pkt.size());
+      std::string host =
+          "node-" + std::to_string(i & 63u) + ".edge.service.internal";
+      write_qname(pkt, host);
+      write_u16_be(pkt, TYPE_A);
+      write_u16_be(pkt, 1u);
+      write_ptr(pkt, qname_off);
+      write_u16_be(pkt, TYPE_CNAME);
+      write_u16_be(pkt, 1u);
+      write_u32_be(pkt, 300u);
+      uint16_t cname_target_off = static_cast<uint16_t>(pkt.size() + 2u);
+      std::string cname_tgt =
+          "lb-" + std::to_string(i & 7u) + ".cdn.service.internal";
+      write_u16_be(pkt, static_cast<uint16_t>(cname_tgt.size() + 2u));
+      write_qname(pkt, cname_tgt);
+
+      write_ptr(pkt, cname_target_off);
+      write_u16_be(pkt, TYPE_A);
+      write_u16_be(pkt, 1u);
+      write_u32_be(pkt, 60u);
+      write_u16_be(pkt, 4u);
+      write_u32_be(pkt, 0x0A100001u + (i & 255u));
+
+      write_ptr(pkt, cname_target_off);
+      write_u16_be(pkt, TYPE_AAAA);
+      write_u16_be(pkt, 1u);
+      write_u32_be(pkt, 60u);
+      write_u16_be(pkt, 16u);
+      write_u32_be(pkt, 0x20010DB8u);
+      write_u32_be(pkt, 0x85A30000u);
+      write_u32_be(pkt, 0x00008A2Eu);
+      write_u32_be(pkt, 0x03707334u + i);
+
+      write_ptr(pkt, qname_off);
+      write_u16_be(pkt, TYPE_MX);
+      write_u16_be(pkt, 1u);
+      write_u32_be(pkt, 3600u);
+      write_u16_be(pkt, 9u);
+      write_u16_be(pkt, 10u);
+      pkt.push_back(4u);
+      pkt.insert(pkt.end(), {'m', 'a', 'i', 'l'});
+      write_ptr(pkt, static_cast<uint16_t>(qname_off + host.find("service")));
+
+      packet_offsets.push_back(static_cast<uint32_t>(packet_stream.size()));
+      packet_stream.insert(packet_stream.end(), pkt.begin(), pkt.end());
+    }
+    packet_offsets.push_back(static_cast<uint32_t>(packet_stream.size()));
+  }
+
+  void run(int iteration_id) override {
+    uint32_t acc = static_cast<uint32_t>(iteration_id) * 2654435761u;
+    const uint8_t *base = packet_stream.data();
+
+    for (uint32_t p = 0u; p < passes; p++) {
+      for (uint32_t i = 0u; i < num_packets; i++) {
+        uint32_t off = packet_offsets[i];
+        uint32_t len = packet_offsets[i + 1u] - off;
+        acc ^= parse_dns_packet(base + off, len);
+      }
+      acc = acc * 31u + p;
+    }
+
+    result += acc;
+  }
+
+  uint32_t checksum() override { return result; }
+};
+
+class PngFilterAdler : public Benchmark {
+private:
+  uint32_t result;
+  uint32_t width;
+  uint32_t height;
+  uint32_t passes;
+
+  std::vector<uint8_t> raw_rgba;
+  std::vector<uint8_t> decoded_rgba;
+  std::vector<uint8_t> filtered_stream;
+  std::vector<uint8_t> png_file_buf;
+  std::array<uint32_t, 256> crc_table;
+
+  void init_crc32_table() {
+    for (uint32_t n = 0u; n < 256u; n++) {
+      uint32_t c = n;
+      for (int k = 0; k < 8; k++) {
+        c = (c & 1u) ? (0xEDB88320u ^ (c >> 1)) : (c >> 1);
+      }
+      crc_table[n] = c;
+    }
+  }
+
+  uint32_t compute_crc32(const uint8_t *buf, size_t len) const {
+    uint32_t c = 0xFFFFFFFFu;
+    for (size_t i = 0u; i < len; i++) {
+      c = crc_table[(c ^ buf[i]) & 0xFFu] ^ (c >> 8);
+    }
+    return c ^ 0xFFFFFFFFu;
+  }
+
+  static uint32_t compute_adler32(const uint8_t *buf, size_t len) {
+    constexpr uint32_t MOD_ADLER = 65521u;
+    uint32_t a = 1u;
+    uint32_t b = 0u;
+    size_t i = 0u;
+    while (i < len) {
+      size_t chunk = std::min<size_t>(len - i, 5552u);
+      for (size_t j = 0u; j < chunk; j++) {
+        a += buf[i + j];
+        b += a;
+      }
+      a %= MOD_ADLER;
+      b %= MOD_ADLER;
+      i += chunk;
+    }
+    return (b << 16) | a;
+  }
+
+  static inline uint8_t paeth_predictor(int32_t a, int32_t b, int32_t c) {
+    int32_t p = a + b - c;
+    int32_t pa = std::abs(p - a);
+    int32_t pb = std::abs(p - b);
+    int32_t pc = std::abs(p - c);
+    if (pa <= pb && pa <= pc)
+      return static_cast<uint8_t>(a);
+    if (pb <= pc)
+      return static_cast<uint8_t>(b);
+    return static_cast<uint8_t>(c);
+  }
+
+  static void push_u32_be(std::vector<uint8_t> &out, uint32_t v) {
+    out.push_back(static_cast<uint8_t>((v >> 24) & 0xFFu));
+    out.push_back(static_cast<uint8_t>((v >> 16) & 0xFFu));
+    out.push_back(static_cast<uint8_t>((v >> 8) & 0xFFu));
+    out.push_back(static_cast<uint8_t>(v & 0xFFu));
+  }
+
+  void append_chunk(const char tag[4], const uint8_t *payload, size_t len) {
+    push_u32_be(png_file_buf, static_cast<uint32_t>(len));
+    size_t crc_start = png_file_buf.size();
+    png_file_buf.insert(png_file_buf.end(), tag, tag + 4);
+    png_file_buf.insert(png_file_buf.end(), payload, payload + len);
+    uint32_t crc = compute_crc32(png_file_buf.data() + crc_start, len + 4u);
+    push_u32_be(png_file_buf, crc);
+  }
+
+  void encode_png() {
+    constexpr uint32_t BPP = 4u;
+    const uint32_t stride = width * BPP;
+    filtered_stream.resize(static_cast<size_t>(height) * (stride + 1u));
+
+    std::vector<uint8_t> prev_zero(stride, 0u);
+    std::array<uint32_t, 5> sad_scores{};
+
+    for (uint32_t y = 0u; y < height; y++) {
+      const uint8_t *cur = raw_rgba.data() + static_cast<size_t>(y) * stride;
+      const uint8_t *prev = (y > 0u) ? (cur - stride) : prev_zero.data();
+      uint8_t *dst_row =
+          filtered_stream.data() + static_cast<size_t>(y) * (stride + 1u);
+
+      sad_scores.fill(0u);
+      for (uint32_t x = 0u; x < stride; x++) {
+        uint8_t raw = cur[x];
+        uint8_t a = (x >= BPP) ? cur[x - BPP] : 0u;
+        uint8_t b = prev[x];
+        uint8_t c = (x >= BPP) ? prev[x - BPP] : 0u;
+
+        uint8_t f0 = raw;
+        uint8_t f1 = static_cast<uint8_t>(raw - a);
+        uint8_t f2 = static_cast<uint8_t>(raw - b);
+        uint8_t f3 =
+            static_cast<uint8_t>(raw - ((static_cast<uint32_t>(a) + b) >> 1));
+        uint8_t f4 = static_cast<uint8_t>(raw - paeth_predictor(a, b, c));
+
+        sad_scores[0] += std::abs(static_cast<int8_t>(f0));
+        sad_scores[1] += std::abs(static_cast<int8_t>(f1));
+        sad_scores[2] += std::abs(static_cast<int8_t>(f2));
+        sad_scores[3] += std::abs(static_cast<int8_t>(f3));
+        sad_scores[4] += std::abs(static_cast<int8_t>(f4));
+      }
+
+      uint8_t best_filter = 0u;
+      for (uint8_t f = 1u; f < 5u; f++) {
+        if (sad_scores[f] < sad_scores[best_filter])
+          best_filter = f;
+      }
+
+      dst_row[0] = best_filter;
+      uint8_t *out_bytes = dst_row + 1;
+      for (uint32_t x = 0u; x < stride; x++) {
+        uint8_t raw = cur[x];
+        uint8_t a = (x >= BPP) ? cur[x - BPP] : 0u;
+        uint8_t b = prev[x];
+        uint8_t c = (x >= BPP) ? prev[x - BPP] : 0u;
+
+        if (best_filter == 0u)
+          out_bytes[x] = raw;
+        else if (best_filter == 1u)
+          out_bytes[x] = static_cast<uint8_t>(raw - a);
+        else if (best_filter == 2u)
+          out_bytes[x] = static_cast<uint8_t>(raw - b);
+        else if (best_filter == 3u)
+          out_bytes[x] =
+              static_cast<uint8_t>(raw - ((static_cast<uint32_t>(a) + b) >> 1));
+        else
+          out_bytes[x] = static_cast<uint8_t>(raw - paeth_predictor(a, b, c));
+      }
+    }
+
+    uint32_t adler =
+        compute_adler32(filtered_stream.data(), filtered_stream.size());
+
+    png_file_buf.clear();
+    static constexpr uint8_t kSig[8] = {137, 80, 78, 71, 13, 10, 26, 10};
+    png_file_buf.insert(png_file_buf.end(), kSig, kSig + 8);
+
+    uint8_t ihdr[13] = {static_cast<uint8_t>(width >> 24),
+                        static_cast<uint8_t>(width >> 16),
+                        static_cast<uint8_t>(width >> 8),
+                        static_cast<uint8_t>(width),
+                        static_cast<uint8_t>(height >> 24),
+                        static_cast<uint8_t>(height >> 16),
+                        static_cast<uint8_t>(height >> 8),
+                        static_cast<uint8_t>(height),
+                        8u,
+                        6u,
+                        0u,
+                        0u,
+                        0u};
+    append_chunk("IHDR", ihdr, 13u);
+    append_chunk("IDAT", filtered_stream.data(), filtered_stream.size());
+    push_u32_be(png_file_buf, adler);
+    append_chunk("IEND", nullptr, 0u);
+  }
+
+  uint32_t decode_png() {
+    constexpr uint32_t BPP = 4u;
+    const uint32_t stride = width * BPP;
+    std::vector<uint8_t> prev_zero(stride, 0u);
+
+    const uint8_t *src_stream = png_file_buf.data() + 8u + 25u + 8u;
+
+    for (uint32_t y = 0u; y < height; y++) {
+      const uint8_t *in_row =
+          src_stream + static_cast<size_t>(y) * (stride + 1u);
+      uint8_t filter = in_row[0];
+      const uint8_t *in_bytes = in_row + 1;
+      uint8_t *dst = decoded_rgba.data() + static_cast<size_t>(y) * stride;
+      const uint8_t *prev = (y > 0u) ? (dst - stride) : prev_zero.data();
+
+      for (uint32_t x = 0u; x < stride; x++) {
+        uint8_t f = in_bytes[x];
+        uint8_t a = (x >= BPP) ? dst[x - BPP] : 0u;
+        uint8_t b = prev[x];
+        uint8_t c = (x >= BPP) ? prev[x - BPP] : 0u;
+
+        if (filter == 0u)
+          dst[x] = f;
+        else if (filter == 1u)
+          dst[x] = static_cast<uint8_t>(f + a);
+        else if (filter == 2u)
+          dst[x] = static_cast<uint8_t>(f + b);
+        else if (filter == 3u)
+          dst[x] =
+              static_cast<uint8_t>(f + ((static_cast<uint32_t>(a) + b) >> 1));
+        else
+          dst[x] = static_cast<uint8_t>(f + paeth_predictor(a, b, c));
+      }
+    }
+
+    size_t idat_len = static_cast<size_t>(height) * (stride + 1u);
+    uint32_t idat_crc =
+        compute_crc32(png_file_buf.data() + 8u + 25u + 4u, idat_len + 4u);
+    uint32_t pix_hash = 2166136261u ^ idat_crc;
+    for (size_t i = 0u; i < decoded_rgba.size(); i += 16u) {
+      pix_hash = (pix_hash ^ decoded_rgba[i]) * 16777619u;
+    }
+    return pix_hash;
+  }
+
+public:
+  PngFilterAdler() : result(0), width(0), height(0), passes(0) {}
+  std::string name() const override { return "Core::Media::PngFilterAdler"; }
+
+  void prepare() override {
+    width = static_cast<uint32_t>(config_val("width"));
+    height = static_cast<uint32_t>(config_val("height"));
+    passes = static_cast<uint32_t>(config_val("passes"));
+    if (width < 32u)
+      width = 512u;
+    if (height < 32u)
+      height = 512u;
+    if (passes < 1u)
+      passes = 4u;
+
+    init_crc32_table();
+    size_t total_bytes = static_cast<size_t>(width) * height * 4u;
+    raw_rgba.resize(total_bytes);
+    decoded_rgba.resize(total_bytes);
+    png_file_buf.reserve(total_bytes + height + 128u);
+
+    for (uint32_t y = 0u; y < height; y++) {
+      for (uint32_t x = 0u; x < width; x++) {
+        size_t idx = (static_cast<size_t>(y) * width + x) * 4u;
+        raw_rgba[idx + 0u] = static_cast<uint8_t>((x * 3u + y) & 0xFFu);
+        raw_rgba[idx + 1u] = static_cast<uint8_t>(((x ^ y) * 5u) & 0xFFu);
+        raw_rgba[idx + 2u] = static_cast<uint8_t>((y * 7u - x * 2u) & 0xFFu);
+        raw_rgba[idx + 3u] = static_cast<uint8_t>(200u + ((x + y) & 55u));
+      }
+    }
+  }
+
+  void run(int iteration_id) override {
+    uint32_t acc = static_cast<uint32_t>(iteration_id) * 2654435761u;
+    for (uint32_t p = 0u; p < passes; p++) {
+      size_t tweak =
+          ((static_cast<size_t>(iteration_id) + p) * 97u) % raw_rgba.size();
+      raw_rgba[tweak] ^= 0x3Cu;
+
+      encode_png();
+      acc ^= decode_png() * (p + 1u);
+    }
+    result += acc;
+  }
+
+  uint32_t checksum() override { return result; }
+};
+
+class JpegBlockCodec : public Benchmark {
+private:
+  uint32_t result;
+  uint32_t width;
+  uint32_t height;
+  uint32_t passes;
+
+  std::vector<uint8_t> rgb_src;
+  std::vector<uint8_t> rgb_dst;
+  std::vector<int16_t> rle_stream;
+
+  static constexpr uint8_t kZigZag[64] = {
+      0,  1,  8,  16, 9,  2,  3,  10, 17, 24, 32, 25, 18, 11, 4,  5,
+      12, 19, 26, 33, 40, 48, 41, 34, 27, 20, 13, 6,  7,  14, 21, 28,
+      35, 42, 49, 56, 57, 50, 43, 36, 29, 22, 15, 23, 30, 37, 44, 51,
+      58, 59, 52, 45, 38, 31, 39, 46, 53, 60, 61, 54, 47, 55, 62, 63};
+
+  static constexpr int16_t kQuantY[64] = {
+      16, 11, 10, 16, 24,  40,  51,  61,  12, 12, 14, 19, 26,  58,  60,  55,
+      14, 13, 16, 24, 40,  57,  69,  56,  14, 17, 22, 29, 51,  87,  80,  62,
+      18, 22, 37, 56, 68,  109, 103, 77,  24, 35, 55, 64, 81,  104, 113, 92,
+      49, 64, 78, 87, 103, 121, 120, 101, 72, 92, 95, 98, 112, 100, 103, 99};
+
+  static constexpr int16_t kQuantC[64] = {
+      17, 18, 24, 47, 99, 99, 99, 99, 18, 21, 26, 66, 99, 99, 99, 99,
+      24, 26, 56, 99, 99, 99, 99, 99, 47, 66, 99, 99, 99, 99, 99, 99,
+      99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99,
+      99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99};
+
+  int32_t cos_lut[8][8];
+
+  static inline uint8_t clamp_u8(int32_t v) {
+    return static_cast<uint8_t>(v < 0 ? 0 : (v > 255 ? 255 : v));
+  }
+
+  void init_cos_lut() {
+    constexpr double PI = 3.14159265358979323846;
+    for (int u = 0; u < 8; u++) {
+      double alpha = (u == 0) ? 0.7071067811865475 : 1.0;
+      for (int x = 0; x < 8; x++) {
+        double val = alpha * std::cos(((2.0 * x + 1.0) * u * PI) / 16.0);
+        cos_lut[u][x] = static_cast<int32_t>(std::llround(val * 1024.0));
+      }
+    }
+  }
+
+  void fdct_8x8(const int16_t in[64], int16_t out[64]) const {
+    int32_t tmp[64];
+    for (int y = 0; y < 8; y++) {
+      for (int u = 0; u < 8; u++) {
+        int32_t sum = 0;
+        for (int x = 0; x < 8; x++) {
+          sum += static_cast<int32_t>(in[y * 8 + x]) * cos_lut[u][x];
+        }
+        tmp[y * 8 + u] = sum >> 10;
+      }
+    }
+    for (int u = 0; u < 8; u++) {
+      for (int v = 0; v < 8; v++) {
+        int32_t sum = 0;
+        for (int y = 0; y < 8; y++) {
+          sum += tmp[y * 8 + u] * cos_lut[v][y];
+        }
+        out[v * 8 + u] = static_cast<int16_t>(sum >> 12);
+      }
+    }
+  }
+
+  void idct_8x8(const int16_t in[64], int16_t out[64]) const {
+    int32_t tmp[64];
+    for (int y = 0; y < 8; y++) {
+      for (int x = 0; x < 8; x++) {
+        int32_t sum = 0;
+        for (int u = 0; u < 8; u++) {
+          sum += static_cast<int32_t>(in[y * 8 + u]) * cos_lut[u][x];
+        }
+        tmp[y * 8 + x] = sum >> 10;
+      }
+    }
+    for (int x = 0; x < 8; x++) {
+      for (int y = 0; y < 8; y++) {
+        int32_t sum = 0;
+        for (int v = 0; v < 8; v++) {
+          sum += tmp[v * 8 + x] * cos_lut[v][y];
+        }
+        out[y * 8 + x] = static_cast<int16_t>(sum >> 12);
+      }
+    }
+  }
+
+  void encode_block(const int16_t spatial[64], const int16_t qtable[64],
+                    int16_t &prev_dc) {
+    int16_t dct[64];
+    fdct_8x8(spatial, dct);
+
+    int16_t zz[64];
+    for (int i = 0; i < 64; i++) {
+      uint8_t idx = kZigZag[i];
+      int32_t q = qtable[idx];
+      int32_t c = dct[idx];
+      zz[i] = static_cast<int16_t>((c >= 0) ? ((c + (q >> 1)) / q)
+                                            : ((c - (q >> 1)) / q));
+    }
+
+    int16_t dc_diff = static_cast<int16_t>(zz[0] - prev_dc);
+    prev_dc = zz[0];
+    rle_stream.push_back(dc_diff);
+
+    int16_t zero_run = 0;
+    for (int i = 1; i < 64; i++) {
+      if (zz[i] == 0) {
+        zero_run++;
+      } else {
+        rle_stream.push_back(zero_run);
+        rle_stream.push_back(zz[i]);
+        zero_run = 0;
+      }
+    }
+    rle_stream.push_back(-1);
+  }
+
+  size_t decode_block(size_t pos, const int16_t qtable[64], int16_t &prev_dc,
+                      int16_t spatial_out[64]) const {
+    int16_t zz[64] = {};
+    int16_t dc_diff = rle_stream[pos++];
+    prev_dc = static_cast<int16_t>(prev_dc + dc_diff);
+    zz[0] = prev_dc;
+
+    int idx = 1;
+    while (pos < rle_stream.size()) {
+      int16_t run = rle_stream[pos++];
+      if (run < 0)
+        break;
+      idx += run;
+      int16_t val = rle_stream[pos++];
+      if (idx < 64) {
+        zz[idx++] = val;
+      }
+    }
+
+    int16_t dequant[64];
+    for (int i = 0; i < 64; i++) {
+      uint8_t k = kZigZag[i];
+      dequant[k] = static_cast<int16_t>(zz[i] * qtable[k]);
+    }
+
+    idct_8x8(dequant, spatial_out);
+    return pos;
+  }
+
+  void encode_frame() {
+    rle_stream.clear();
+    int16_t prev_dc[3] = {0, 0, 0};
+    int16_t blk_y[64], blk_cb[64], blk_cr[64];
+
+    for (uint32_t by = 0u; by < height; by += 8u) {
+      for (uint32_t bx = 0u; bx < width; bx += 8u) {
+        for (uint32_t y = 0u; y < 8u; y++) {
+          for (uint32_t x = 0u; x < 8u; x++) {
+            size_t p = (static_cast<size_t>(by + y) * width + (bx + x)) * 3u;
+            int32_t r = rgb_src[p + 0u];
+            int32_t g = rgb_src[p + 1u];
+            int32_t b = rgb_src[p + 2u];
+
+            int32_t lum = ((77 * r + 150 * g + 29 * b) >> 8) - 128;
+            int32_t cb = ((-43 * r - 85 * g + 128 * b) >> 8);
+            int32_t cr = ((128 * r - 107 * g - 21 * b) >> 8);
+
+            uint32_t bi = y * 8u + x;
+            blk_y[bi] = static_cast<int16_t>(lum);
+            blk_cb[bi] = static_cast<int16_t>(cb);
+            blk_cr[bi] = static_cast<int16_t>(cr);
+          }
+        }
+        encode_block(blk_y, kQuantY, prev_dc[0]);
+        encode_block(blk_cb, kQuantC, prev_dc[1]);
+        encode_block(blk_cr, kQuantC, prev_dc[2]);
+      }
+    }
+  }
+
+  uint32_t decode_frame() {
+    size_t pos = 0u;
+    int16_t prev_dc[3] = {0, 0, 0};
+    int16_t blk_y[64], blk_cb[64], blk_cr[64];
+
+    for (uint32_t by = 0u; by < height; by += 8u) {
+      for (uint32_t bx = 0u; bx < width; bx += 8u) {
+        pos = decode_block(pos, kQuantY, prev_dc[0], blk_y);
+        pos = decode_block(pos, kQuantC, prev_dc[1], blk_cb);
+        pos = decode_block(pos, kQuantC, prev_dc[2], blk_cr);
+
+        for (uint32_t y = 0u; y < 8u; y++) {
+          for (uint32_t x = 0u; x < 8u; x++) {
+            uint32_t bi = y * 8u + x;
+            int32_t lum = blk_y[bi] + 128;
+            int32_t cb = blk_cb[bi];
+            int32_t cr = blk_cr[bi];
+
+            int32_t r = lum + ((359 * cr) >> 8);
+            int32_t g = lum - ((88 * cb + 183 * cr) >> 8);
+            int32_t b = lum + ((454 * cb) >> 8);
+
+            size_t p = (static_cast<size_t>(by + y) * width + (bx + x)) * 3u;
+            rgb_dst[p + 0u] = clamp_u8(r);
+            rgb_dst[p + 1u] = clamp_u8(g);
+            rgb_dst[p + 2u] = clamp_u8(b);
+          }
+        }
+      }
+    }
+
+    uint32_t h = 2166136261u ^ static_cast<uint32_t>(rle_stream.size());
+    for (size_t i = 0u; i < rgb_dst.size(); i += 12u) {
+      h = (h ^ rgb_dst[i]) * 16777619u;
+    }
+    return h;
+  }
+
+public:
+  JpegBlockCodec() : result(0), width(0), height(0), passes(0) {}
+  std::string name() const override { return "Core::Media::JpegBlockCodec"; }
+
+  void prepare() override {
+    width = static_cast<uint32_t>(config_val("width"));
+    height = static_cast<uint32_t>(config_val("height"));
+    passes = static_cast<uint32_t>(config_val("passes"));
+    if (width < 16u)
+      width = 384u;
+    if (height < 16u)
+      height = 384u;
+    width &= ~7u;
+    height &= ~7u;
+    if (passes < 1u)
+      passes = 4u;
+
+    init_cos_lut();
+    size_t bytes = static_cast<size_t>(width) * height * 3u;
+    rgb_src.resize(bytes);
+    rgb_dst.resize(bytes);
+    rle_stream.reserve(bytes);
+
+    for (uint32_t y = 0u; y < height; y++) {
+      for (uint32_t x = 0u; x < width; x++) {
+        size_t p = (static_cast<size_t>(y) * width + x) * 3u;
+        rgb_src[p + 0u] = static_cast<uint8_t>((x * 2u + y) & 0xFFu);
+        rgb_src[p + 1u] = static_cast<uint8_t>(((x ^ y) * 3u + 40u) & 0xFFu);
+        rgb_src[p + 2u] = static_cast<uint8_t>((y * 5u - x) & 0xFFu);
+      }
+    }
+  }
+
+  void run(int iteration_id) override {
+    uint32_t acc = static_cast<uint32_t>(iteration_id) * 2654435761u;
+    for (uint32_t p = 0u; p < passes; p++) {
+      size_t idx =
+          ((static_cast<size_t>(iteration_id) + p) * 131u) % rgb_src.size();
+      rgb_src[idx] ^= 0x2Au;
+
+      encode_frame();
+      acc ^= decode_frame() * (p + 1u);
+    }
+    result += acc;
+  }
+
+  uint32_t checksum() override { return result; }
+};
+
+class MpegMotionCodec : public Benchmark {
+private:
+  struct MotionVector {
+    int8_t dx;
+    int8_t dy;
+  };
+
+  struct EncodedMB {
+    MotionVector mv;
+    int16_t coeffs[4][64];
+  };
+
+  uint32_t result;
+  uint32_t width;
+  uint32_t height;
+  uint32_t gop_len;
+
+  std::vector<uint8_t> cur_luma;
+  std::vector<uint8_t> ref_luma;
+  std::vector<uint8_t> dec_luma;
+  std::vector<EncodedMB> mb_stream;
+  int32_t cos_lut[8][8];
+
+  static inline uint8_t clamp_u8(int32_t v) {
+    return static_cast<uint8_t>(v < 0 ? 0 : (v > 255 ? 255 : v));
+  }
+
+  void init_cos_lut() {
+    constexpr double PI = 3.14159265358979323846;
+    for (int u = 0; u < 8; u++) {
+      double alpha = (u == 0) ? 0.7071067811865475 : 1.0;
+      for (int x = 0; x < 8; x++) {
+        double val = alpha * std::cos(((2.0 * x + 1.0) * u * PI) / 16.0);
+        cos_lut[u][x] = static_cast<int32_t>(std::llround(val * 1024.0));
+      }
+    }
+  }
+
+  void fdct_quant_8x8(const int16_t in[64], int16_t out[64],
+                      int32_t qstep) const {
+    int32_t tmp[64];
+    for (int y = 0; y < 8; y++) {
+      for (int u = 0; u < 8; u++) {
+        int32_t sum = 0;
+        for (int x = 0; x < 8; x++) {
+          sum += static_cast<int32_t>(in[y * 8 + x]) * cos_lut[u][x];
+        }
+        tmp[y * 8 + u] = sum >> 10;
+      }
+    }
+    for (int u = 0; u < 8; u++) {
+      for (int v = 0; v < 8; v++) {
+        int32_t sum = 0;
+        for (int y = 0; y < 8; y++) {
+          sum += tmp[y * 8 + u] * cos_lut[v][y];
+        }
+        int32_t c = sum >> 12;
+        out[v * 8 + u] = static_cast<int16_t>(c / qstep);
+      }
+    }
+  }
+
+  void dequant_idct_8x8(const int16_t in[64], int16_t out[64],
+                        int32_t qstep) const {
+    int32_t tmp[64];
+    for (int y = 0; y < 8; y++) {
+      for (int x = 0; x < 8; x++) {
+        int32_t sum = 0;
+        for (int u = 0; u < 8; u++) {
+          sum += (static_cast<int32_t>(in[y * 8 + u]) * qstep) * cos_lut[u][x];
+        }
+        tmp[y * 8 + x] = sum >> 10;
+      }
+    }
+    for (int x = 0; x < 8; x++) {
+      for (int y = 0; y < 8; y++) {
+        int32_t sum = 0;
+        for (int v = 0; v < 8; v++) {
+          sum += tmp[v * 8 + x] * cos_lut[v][y];
+        }
+        out[y * 8 + x] = static_cast<int16_t>(sum >> 12);
+      }
+    }
+  }
+
+  uint32_t compute_sad_16x16(uint32_t mb_x, uint32_t mb_y, int32_t ref_x,
+                             int32_t ref_y) const {
+    uint32_t sad = 0u;
+    for (uint32_t y = 0u; y < 16u; y++) {
+      const uint8_t *cur_row =
+          cur_luma.data() + static_cast<size_t>(mb_y + y) * width + mb_x;
+      const uint8_t *ref_row =
+          ref_luma.data() +
+          static_cast<size_t>(ref_y + static_cast<int32_t>(y)) * width + ref_x;
+      for (uint32_t x = 0u; x < 16u; x++) {
+        sad +=
+            static_cast<uint32_t>(std::abs(static_cast<int32_t>(cur_row[x]) -
+                                           static_cast<int32_t>(ref_row[x])));
+      }
+    }
+    return sad;
+  }
+
+  void generate_synthetic_frame(uint32_t frame_idx) {
+    int32_t scroll_x = static_cast<int32_t>(frame_idx * 2u);
+    int32_t scroll_y = static_cast<int32_t>(frame_idx);
+    int32_t box_x =
+        static_cast<int32_t>((48u + frame_idx * 5u) % (width - 64u));
+    int32_t box_y =
+        static_cast<int32_t>((32u + frame_idx * 3u) % (height - 64u));
+
+    for (uint32_t y = 0u; y < height; y++) {
+      uint8_t *row = cur_luma.data() + static_cast<size_t>(y) * width;
+      for (uint32_t x = 0u; x < width; x++) {
+        uint32_t sx = static_cast<uint32_t>(static_cast<int32_t>(x) + scroll_x);
+        uint8_t bg =
+            static_cast<uint8_t>(((sx * 3u) ^ ((y + scroll_y) * 5u)) & 0x7Fu);
+        if (static_cast<int32_t>(x) >= box_x &&
+            static_cast<int32_t>(x) < box_x + 48 &&
+            static_cast<int32_t>(y) >= box_y &&
+            static_cast<int32_t>(y) < box_y + 48) {
+          bg = static_cast<uint8_t>(
+              160u + (((x - box_x) * 7u + (y - box_y) * 3u) & 63u));
+        }
+        row[x] = bg;
+      }
+    }
+  }
+
+  void encode_and_reconstruct_frame(bool is_iframe) {
+    const uint32_t mb_cols = width / 16u;
+    const uint32_t mb_rows = height / 16u;
+    const int32_t qstep = is_iframe ? 12 : 16;
+
+    for (uint32_t mby = 0u; mby < mb_rows; mby++) {
+      for (uint32_t mbx = 0u; mbx < mb_cols; mbx++) {
+        uint32_t px = mbx * 16u;
+        uint32_t py = mby * 16u;
+        EncodedMB &mb = mb_stream[mby * mb_cols + mbx];
+
+        int8_t best_dx = 0;
+        int8_t best_dy = 0;
+
+        if (!is_iframe) {
+          uint32_t best_sad = UINT32_MAX;
+          int32_t min_rx = std::max<int32_t>(0, static_cast<int32_t>(px) - 6);
+          int32_t max_rx = std::min<int32_t>(static_cast<int32_t>(width) - 16,
+                                             static_cast<int32_t>(px) + 6);
+          int32_t min_ry = std::max<int32_t>(0, static_cast<int32_t>(py) - 6);
+          int32_t max_ry = std::min<int32_t>(static_cast<int32_t>(height) - 16,
+                                             static_cast<int32_t>(py) + 6);
+
+          for (int32_t ry = min_ry; ry <= max_ry; ry += 2) {
+            for (int32_t rx = min_rx; rx <= max_rx; rx += 2) {
+              uint32_t sad = compute_sad_16x16(px, py, rx, ry);
+              if (sad < best_sad) {
+                best_sad = sad;
+                best_dx = static_cast<int8_t>(rx - static_cast<int32_t>(px));
+                best_dy = static_cast<int8_t>(ry - static_cast<int32_t>(py));
+              }
+            }
+          }
+          for (int32_t dy = -1; dy <= 1; dy++) {
+            for (int32_t dx = -1; dx <= 1; dx++) {
+              int32_t rx = static_cast<int32_t>(px) + best_dx + dx;
+              int32_t ry = static_cast<int32_t>(py) + best_dy + dy;
+              if (rx >= min_rx && rx <= max_rx && ry >= min_ry &&
+                  ry <= max_ry) {
+                uint32_t sad = compute_sad_16x16(px, py, rx, ry);
+                if (sad < best_sad) {
+                  best_sad = sad;
+                  best_dx = static_cast<int8_t>(rx - static_cast<int32_t>(px));
+                  best_dy = static_cast<int8_t>(ry - static_cast<int32_t>(py));
+                }
+              }
+            }
+          }
+        }
+
+        mb.mv = MotionVector{best_dx, best_dy};
+
+        int16_t spatial[64];
+        int16_t recon[64];
+        for (uint32_t sb = 0u; sb < 4u; sb++) {
+          uint32_t sub_x = px + (sb & 1u) * 8u;
+          uint32_t sub_y = py + (sb >> 1u) * 8u;
+
+          for (uint32_t y = 0u; y < 8u; y++) {
+            for (uint32_t x = 0u; x < 8u; x++) {
+              int32_t cur_v = cur_luma[(sub_y + y) * width + (sub_x + x)];
+              int32_t pred_v = is_iframe
+                                   ? 128
+                                   : ref_luma[(sub_y + best_dy + y) * width +
+                                              (sub_x + best_dx + x)];
+              spatial[y * 8u + x] = static_cast<int16_t>(cur_v - pred_v);
+            }
+          }
+
+          fdct_quant_8x8(spatial, mb.coeffs[sb], qstep);
+          dequant_idct_8x8(mb.coeffs[sb], recon, qstep);
+
+          for (uint32_t y = 0u; y < 8u; y++) {
+            for (uint32_t x = 0u; x < 8u; x++) {
+              int32_t pred_v = is_iframe
+                                   ? 128
+                                   : ref_luma[(sub_y + best_dy + y) * width +
+                                              (sub_x + best_dx + x)];
+              dec_luma[(sub_y + y) * width + (sub_x + x)] =
+                  clamp_u8(pred_v + recon[y * 8u + x]);
+            }
+          }
+        }
+      }
+    }
+
+    ref_luma.swap(dec_luma);
+  }
+
+public:
+  MpegMotionCodec() : result(0), width(0), height(0), gop_len(0) {}
+  std::string name() const override { return "Core::Media::MpegMotionCodec"; }
+
+  void prepare() override {
+    width = static_cast<uint32_t>(config_val("width"));
+    height = static_cast<uint32_t>(config_val("height"));
+    gop_len = static_cast<uint32_t>(config_val("frames"));
+    if (width < 32u)
+      width = 320u;
+    if (height < 32u)
+      height = 240u;
+    width &= ~15u;
+    height &= ~15u;
+    if (gop_len < 2u)
+      gop_len = 12u;
+
+    init_cos_lut();
+    size_t pixels = static_cast<size_t>(width) * height;
+    cur_luma.assign(pixels, 0u);
+    ref_luma.assign(pixels, 128u);
+    dec_luma.assign(pixels, 0u);
+    mb_stream.resize((width / 16u) * (height / 16u));
+  }
+
+  void run(int iteration_id) override {
+    uint32_t acc = static_cast<uint32_t>(iteration_id) * 2654435761u;
+
+    for (uint32_t f = 0u; f < gop_len; f++) {
+      generate_synthetic_frame(f + static_cast<uint32_t>(iteration_id) * 3u);
+      bool is_iframe = (f % 4u == 0u);
+      encode_and_reconstruct_frame(is_iframe);
+
+      uint32_t h = 2166136261u;
+      for (const EncodedMB &mb : mb_stream) {
+        uint32_t mv_packed = (static_cast<uint8_t>(mb.mv.dx) << 8) |
+                             static_cast<uint8_t>(mb.mv.dy);
+        h = (h ^ mv_packed) * 16777619u;
+      }
+      for (size_t i = 0u; i < ref_luma.size(); i += 16u) {
+        h = (h ^ ref_luma[i]) * 16777619u;
+      }
+      acc ^= h * (f + 1u);
+    }
+
+    result += acc;
+  }
+
+  uint32_t checksum() override { return result; }
+};
+
+class FixFastWireCodec : public Benchmark {
+private:
+  struct OrderMsg {
+    uint32_t seq_num;
+    uint32_t symbol_id;
+    int64_t price_e4;
+    uint32_t qty;
+    uint8_t side;
+    uint8_t msg_type;
+  };
+
+  uint32_t result;
+  uint32_t num_msgs;
+  uint32_t passes;
+
+  std::string fix_wire;
+  std::vector<uint8_t> fast_wire;
+  std::vector<OrderMsg> decoded_orders;
+
+  static inline void encode_stopbit_u64(std::vector<uint8_t> &out, uint64_t v) {
+    uint8_t tmp[10];
+    int n = 0;
+    do {
+      tmp[n++] = static_cast<uint8_t>(v & 0x7Fu);
+      v >>= 7u;
+    } while (v > 0u);
+
+    for (int i = n - 1; i > 0; i--) {
+      out.push_back(tmp[i]);
+    }
+    out.push_back(static_cast<uint8_t>(tmp[0] | 0x80u));
+  }
+
+  static inline void encode_stopbit_i64(std::vector<uint8_t> &out, int64_t v) {
+    uint64_t zz =
+        (static_cast<uint64_t>(v) << 1) ^ static_cast<uint64_t>(v >> 63);
+    encode_stopbit_u64(out, zz);
+  }
+
+  static inline bool decode_stopbit_u64(const uint8_t *buf, size_t len,
+                                        size_t &pos, uint64_t &out) {
+    uint64_t val = 0u;
+    int bytes = 0;
+    while (pos < len && bytes < 10) {
+      uint8_t b = buf[pos++];
+      val = (val << 7u) | (b & 0x7Fu);
+      if (b & 0x80u) {
+        out = val;
+        return true;
+      }
+      bytes++;
+    }
+    return false;
+  }
+
+  static inline bool decode_stopbit_i64(const uint8_t *buf, size_t len,
+                                        size_t &pos, int64_t &out) {
+    uint64_t zz = 0u;
+    if (!decode_stopbit_u64(buf, len, pos, zz))
+      return false;
+    out = static_cast<int64_t>((zz >> 1) ^ (~(zz & 1u) + 1u));
+    return true;
+  }
+
+  static int64_t parse_price_e4(const char *p, const char *end) {
+    int64_t int_part = 0;
+    int64_t frac_part = 0;
+    int frac_digits = 0;
+    bool seen_dot = false;
+
+    while (p < end) {
+      char c = *p++;
+      if (c == '.') {
+        seen_dot = true;
+      } else if (c >= '0' && c <= '9') {
+        int d = c - '0';
+        if (!seen_dot) {
+          int_part = int_part * 10 + d;
+        } else if (frac_digits < 4) {
+          frac_part = frac_part * 10 + d;
+          frac_digits++;
+        }
+      }
+    }
+    while (frac_digits < 4) {
+      frac_part *= 10;
+      frac_digits++;
+    }
+    return int_part * 10000 + frac_part;
+  }
+
+  void build_fix_stream() {
+    static constexpr const char *kTickers[8] = {"AAPL", "MSFT", "NVDA", "AMZN",
+                                                "GOOG", "META", "TSLA", "AVGO"};
+    static constexpr char kTypes[3] = {'D', 'G', 'F'};
+
+    fix_wire.clear();
+    fix_wire.reserve(static_cast<size_t>(num_msgs) * 112u);
+
+    char body[160];
+    char full_msg[200];
+
+    for (uint32_t i = 0u; i < num_msgs; i++) {
+      const char *sym = kTickers[i & 7u];
+      char mtype = kTypes[i % 3u];
+      uint32_t seq = i + 1u;
+      uint32_t side = (i & 1u) ? 2u : 1u;
+      uint32_t qty = 100u + ((i * 25u) % 2400u);
+      int64_t px_whole = 180 + static_cast<int64_t>((i * 7u) % 60u);
+      int64_t px_frac = static_cast<int64_t>((i * 125u) % 10000u);
+
+      int blen = std::snprintf(body, sizeof(body),
+                               "35=%c\x01"
+                               "49=HFTGW01\x01"
+                               "56=XNAS\x01"
+                               "34=%u\x01"
+                               "55=%s\x01"
+                               "54=%u\x01"
+                               "38=%u\x01"
+                               "44=%lld.%04lld\x01",
+                               mtype, seq, sym, side, qty,
+                               static_cast<long long>(px_whole),
+                               static_cast<long long>(px_frac));
+
+      int hlen = std::snprintf(full_msg, sizeof(full_msg),
+                               "8=FIX.4.4\x01"
+                               "9=%d\x01",
+                               blen);
+
+      uint32_t csum = 0u;
+      for (int k = 0; k < hlen; k++)
+        csum += static_cast<uint8_t>(full_msg[k]);
+      for (int k = 0; k < blen; k++)
+        csum += static_cast<uint8_t>(body[k]);
+      csum &= 0xFFu;
+
+      fix_wire.append(full_msg, static_cast<size_t>(hlen));
+      fix_wire.append(body, static_cast<size_t>(blen));
+      char trailer[16];
+      int tlen = std::snprintf(trailer, sizeof(trailer), "10=%03u\x01", csum);
+      fix_wire.append(trailer, static_cast<size_t>(tlen));
+    }
+  }
+
+  uint32_t parse_fix_and_encode_fast() {
+    decoded_orders.clear();
+    fast_wire.clear();
+
+    const char *p = fix_wire.data();
+    const char *const end = p + fix_wire.size();
+
+    uint32_t valid_msgs = 0u;
+    uint32_t prev_seq = 0u;
+    uint32_t prev_sym = 0u;
+    int64_t prev_price = 1800000;
+
+    while (p < end) {
+      const char *msg_start = p;
+      const char *csum_tag = nullptr;
+      OrderMsg ord{};
+
+      while (p < end) {
+        uint32_t tag = 0u;
+        while (p < end && *p >= '0' && *p <= '9') {
+          tag = tag * 10u + static_cast<uint32_t>(*p - '0');
+          p++;
+        }
+        if (p >= end || *p != '=')
+          return valid_msgs;
+        p++;
+        const char *val_start = p;
+        while (p < end && *p != '\x01') {
+          p++;
+        }
+        const char *val_end = p;
+        if (p < end && *p == '\x01')
+          p++;
+
+        if (tag == 10u) {
+          uint32_t expected_csum = 0u;
+          for (const char *s = val_start; s < val_end; s++) {
+            expected_csum =
+                expected_csum * 10u + static_cast<uint32_t>(*s - '0');
+          }
+          uint32_t actual_csum = 0u;
+          if (csum_tag != nullptr) {
+            for (const char *b = msg_start; b < csum_tag; b++) {
+              actual_csum += static_cast<uint8_t>(*b);
+            }
+          }
+          if ((actual_csum & 0xFFu) == expected_csum) {
+            valid_msgs++;
+            decoded_orders.push_back(ord);
+
+            uint8_t pmap = 0x80u;
+            if (ord.symbol_id != prev_sym)
+              pmap |= 0x01u;
+            if (ord.side != 1u)
+              pmap |= 0x02u;
+            if (ord.msg_type != 'D')
+              pmap |= 0x04u;
+
+            fast_wire.push_back(pmap);
+            encode_stopbit_u64(fast_wire, ord.seq_num - prev_seq);
+            if (pmap & 0x01u) {
+              encode_stopbit_u64(fast_wire, ord.symbol_id);
+              prev_sym = ord.symbol_id;
+            }
+            if (pmap & 0x04u) {
+              fast_wire.push_back(static_cast<uint8_t>(ord.msg_type | 0x80u));
+            }
+            encode_stopbit_u64(fast_wire, ord.qty);
+            encode_stopbit_i64(fast_wire, ord.price_e4 - prev_price);
+
+            prev_seq = ord.seq_num;
+            prev_price = ord.price_e4;
+          }
+          break;
+        }
+
+        csum_tag = p;
+
+        if (tag == 35u && val_start < val_end) {
+          ord.msg_type = static_cast<uint8_t>(*val_start);
+        } else if (tag == 34u) {
+          uint32_t v = 0u;
+          for (const char *s = val_start; s < val_end; s++)
+            v = v * 10u + static_cast<uint32_t>(*s - '0');
+          ord.seq_num = v;
+        } else if (tag == 55u) {
+          uint32_t packed = 0u;
+          for (const char *s = val_start; s < val_end; s++)
+            packed = (packed << 8) | static_cast<uint8_t>(*s);
+          ord.symbol_id = packed;
+        } else if (tag == 54u && val_start < val_end) {
+          ord.side = static_cast<uint8_t>(*val_start - '0');
+        } else if (tag == 38u) {
+          uint32_t v = 0u;
+          for (const char *s = val_start; s < val_end; s++)
+            v = v * 10u + static_cast<uint32_t>(*s - '0');
+          ord.qty = v;
+        } else if (tag == 44u) {
+          ord.price_e4 = parse_price_e4(val_start, val_end);
+        }
+      }
+    }
+    return valid_msgs;
+  }
+
+  uint32_t decode_fast_stream() const {
+    const uint8_t *buf = fast_wire.data();
+    size_t len = fast_wire.size();
+    size_t pos = 0u;
+
+    uint32_t seq = 0u;
+    uint32_t sym = 0u;
+    int64_t price = 1800000;
+    uint32_t hash = 2166136261u;
+
+    while (pos < len) {
+      uint8_t pmap = buf[pos++];
+      uint64_t seq_delta = 0u;
+      if (!decode_stopbit_u64(buf, len, pos, seq_delta))
+        break;
+      seq += static_cast<uint32_t>(seq_delta);
+
+      if (pmap & 0x01u) {
+        uint64_t s = 0u;
+        if (!decode_stopbit_u64(buf, len, pos, s))
+          break;
+        sym = static_cast<uint32_t>(s);
+      }
+      uint8_t side = (pmap & 0x02u) ? 2u : 1u;
+      uint8_t mtype = 'D';
+      if (pmap & 0x04u) {
+        if (pos >= len)
+          break;
+        mtype = buf[pos++] & 0x7Fu;
+      }
+
+      uint64_t qty = 0u;
+      int64_t px_delta = 0;
+      if (!decode_stopbit_u64(buf, len, pos, qty) ||
+          !decode_stopbit_i64(buf, len, pos, px_delta))
+        break;
+
+      price += px_delta;
+      uint32_t folded = seq ^ sym ^ static_cast<uint32_t>(price) ^
+                        (static_cast<uint32_t>(qty) << 8) ^
+                        (static_cast<uint32_t>(side) << 24) ^ mtype;
+      hash = (hash ^ folded) * 16777619u;
+    }
+    return hash;
+  }
+
+public:
+  FixFastWireCodec() : result(0), num_msgs(0), passes(0) {}
+  std::string name() const override { return "Core::HFT::FixFastWireCodec"; }
+
+  void prepare() override {
+    num_msgs = static_cast<uint32_t>(config_val("amount"));
+    passes = static_cast<uint32_t>(config_val("passes"));
+    if (num_msgs < 32u)
+      num_msgs = 15000u;
+    if (passes < 1u)
+      passes = 8u;
+
+    decoded_orders.reserve(num_msgs);
+    fast_wire.reserve(static_cast<size_t>(num_msgs) * 24u);
+    build_fix_stream();
+  }
+
+  void run(int iteration_id) override {
+    uint32_t acc = static_cast<uint32_t>(iteration_id) * 2654435761u;
+    for (uint32_t p = 0u; p < passes; p++) {
+      uint32_t valid = parse_fix_and_encode_fast();
+      uint32_t fast_hash = decode_fast_stream();
+      acc ^= (fast_hash + valid * 31u) * (p + 1u);
+    }
+    result += acc;
+  }
+
+  uint32_t checksum() override { return result; }
+};
+
+class RingDisruptorBus : public Benchmark {
+private:
+  static constexpr size_t RING_SIZE = 4096u;
+  static constexpr size_t RING_MASK = RING_SIZE - 1u;
+
+  struct alignas(64) PaddedSequence {
+    std::atomic<int64_t> value{-1};
+  };
+
+  struct alignas(64) EventSlot {
+    uint64_t sequence;
+    uint32_t symbol_id;
+    int32_t price;
+    uint32_t qty;
+    uint8_t side;
+    uint8_t flags;
+    uint32_t risk_tag;
+    uint32_t journal_crc;
+  };
+
+  uint32_t result;
+  uint32_t num_events;
+
+  std::vector<EventSlot> ring;
+  PaddedSequence cursor_pub;
+  PaddedSequence cursor_journal;
+  PaddedSequence cursor_risk;
+  PaddedSequence cursor_match;
+
+  std::thread th_journal;
+  std::thread th_risk;
+  std::thread th_match;
+
+  std::mutex sync_mtx;
+  std::condition_variable cv_start;
+  std::condition_variable cv_done;
+  uint32_t generation;
+  uint32_t active_workers;
+  bool stop_pool;
+
+  uint32_t seed_base;
+  uint32_t match_checksum;
+
+  static inline void adaptive_wait(uint32_t &spin_count) {
+    if (spin_count < 256u) {
+      spin_count++;
+#if defined(__x86_64__) || defined(_M_X64)
+      __builtin_ia32_pause();
+#elif defined(__aarch64__)
+      asm volatile("yield" ::: "memory");
+#endif
+    } else {
+      std::this_thread::yield();
+    }
+  }
+
+  void shutdown_pool() {
+    if (!th_journal.joinable())
+      return;
+    {
+      std::lock_guard<std::mutex> lk(sync_mtx);
+      stop_pool = true;
+    }
+    cv_start.notify_all();
+    if (th_journal.joinable())
+      th_journal.join();
+    if (th_risk.joinable())
+      th_risk.join();
+    if (th_match.joinable())
+      th_match.join();
+    stop_pool = false;
+  }
+
+  void notify_worker_done() {
+    std::lock_guard<std::mutex> lk(sync_mtx);
+    active_workers--;
+    if (active_workers == 0u) {
+      cv_done.notify_one();
+    }
+  }
+
+  void journal_worker() {
+    uint32_t local_gen = 0u;
+    while (true) {
+      {
+        std::unique_lock<std::mutex> lk(sync_mtx);
+        cv_start.wait(lk, [&] { return stop_pool || generation != local_gen; });
+        if (stop_pool)
+          return;
+        local_gen = generation;
+      }
+
+      int64_t next_seq = 0;
+      const int64_t target = static_cast<int64_t>(num_events) - 1;
+      uint32_t spins = 0u;
+
+      while (next_seq <= target) {
+        int64_t avail = cursor_pub.value.load(std::memory_order_acquire);
+        if (avail < next_seq) {
+          adaptive_wait(spins);
+          continue;
+        }
+        spins = 0u;
+        while (next_seq <= avail) {
+          EventSlot &ev = ring[static_cast<size_t>(next_seq) & RING_MASK];
+          ev.journal_crc = (ev.symbol_id * 2654435761u) ^
+                           static_cast<uint32_t>(ev.price * 31 + ev.qty);
+          next_seq++;
+        }
+        cursor_journal.value.store(next_seq - 1, std::memory_order_release);
+      }
+      notify_worker_done();
+    }
+  }
+
+  void risk_worker() {
+    uint32_t local_gen = 0u;
+    while (true) {
+      {
+        std::unique_lock<std::mutex> lk(sync_mtx);
+        cv_start.wait(lk, [&] { return stop_pool || generation != local_gen; });
+        if (stop_pool)
+          return;
+        local_gen = generation;
+      }
+
+      int64_t next_seq = 0;
+      const int64_t target = static_cast<int64_t>(num_events) - 1;
+      int64_t net_exposure[16] = {};
+      uint32_t spins = 0u;
+
+      while (next_seq <= target) {
+        int64_t avail = cursor_pub.value.load(std::memory_order_acquire);
+        if (avail < next_seq) {
+          adaptive_wait(spins);
+          continue;
+        }
+        spins = 0u;
+        while (next_seq <= avail) {
+          EventSlot &ev = ring[static_cast<size_t>(next_seq) & RING_MASK];
+          uint32_t sym = ev.symbol_id & 15u;
+          int64_t delta = (ev.side == 0u) ? static_cast<int64_t>(ev.qty)
+                                          : -static_cast<int64_t>(ev.qty);
+          net_exposure[sym] += delta;
+          ev.risk_tag = (std::abs(net_exposure[sym]) > 50000) ? 1u : 0u;
+          next_seq++;
+        }
+        cursor_risk.value.store(next_seq - 1, std::memory_order_release);
+      }
+      notify_worker_done();
+    }
+  }
+
+  void match_worker() {
+    uint32_t local_gen = 0u;
+    while (true) {
+      {
+        std::unique_lock<std::mutex> lk(sync_mtx);
+        cv_start.wait(lk, [&] { return stop_pool || generation != local_gen; });
+        if (stop_pool)
+          return;
+        local_gen = generation;
+      }
+
+      int64_t next_seq = 0;
+      const int64_t target = static_cast<int64_t>(num_events) - 1;
+      uint32_t acc = 2166136261u;
+      uint32_t spins = 0u;
+
+      while (next_seq <= target) {
+        int64_t j_seq = cursor_journal.value.load(std::memory_order_acquire);
+        int64_t r_seq = cursor_risk.value.load(std::memory_order_acquire);
+        int64_t avail = std::min(j_seq, r_seq);
+        if (avail < next_seq) {
+          adaptive_wait(spins);
+          continue;
+        }
+        spins = 0u;
+        while (next_seq <= avail) {
+          const EventSlot &ev = ring[static_cast<size_t>(next_seq) & RING_MASK];
+          uint32_t folded = ev.journal_crc ^ (ev.risk_tag << 16) ^
+                            static_cast<uint32_t>(ev.sequence);
+          acc = (acc ^ folded) * 16777619u;
+          next_seq++;
+        }
+        cursor_match.value.store(next_seq - 1, std::memory_order_release);
+      }
+
+      match_checksum = acc;
+      notify_worker_done();
+    }
+  }
+
+public:
+  RingDisruptorBus()
+      : result(0), num_events(0), generation(0), active_workers(0),
+        stop_pool(false), seed_base(0), match_checksum(0) {}
+
+  ~RingDisruptorBus() override { shutdown_pool(); }
+
+  std::string name() const override { return "Core::HFT::RingDisruptorBus"; }
+
+  void prepare() override {
+    shutdown_pool();
+
+    num_events = static_cast<uint32_t>(config_val("amount"));
+    if (num_events < 1024u)
+      num_events = 400000u;
+
+    ring.resize(RING_SIZE);
+    generation = 0u;
+    active_workers = 0u;
+    stop_pool = false;
+
+    th_journal = std::thread(&RingDisruptorBus::journal_worker, this);
+    th_risk = std::thread(&RingDisruptorBus::risk_worker, this);
+    th_match = std::thread(&RingDisruptorBus::match_worker, this);
+  }
+
+  void run(int iteration_id) override {
+    seed_base = static_cast<uint32_t>(iteration_id) * 1315423911u + 0x9E3779B9u;
+
+    cursor_pub.value.store(-1, std::memory_order_relaxed);
+    cursor_journal.value.store(-1, std::memory_order_relaxed);
+    cursor_risk.value.store(-1, std::memory_order_relaxed);
+    cursor_match.value.store(-1, std::memory_order_relaxed);
+
+    {
+      std::lock_guard<std::mutex> lk(sync_mtx);
+      active_workers = 3u;
+      generation++;
+    }
+    cv_start.notify_all();
+
+    int64_t cached_gating_seq = -1;
+    uint32_t rng = seed_base | 1u;
+    uint32_t spins = 0u;
+
+    for (uint32_t i = 0u; i < num_events; i++) {
+      int64_t seq = static_cast<int64_t>(i);
+      int64_t wrap_point = seq - static_cast<int64_t>(RING_SIZE);
+
+      if (wrap_point > cached_gating_seq) {
+        spins = 0u;
+        while (wrap_point > (cached_gating_seq = cursor_match.value.load(
+                                 std::memory_order_acquire))) {
+          adaptive_wait(spins);
+        }
+      }
+
+      rng ^= rng << 13;
+      rng ^= rng >> 17;
+      rng ^= rng << 5;
+
+      EventSlot &slot = ring[static_cast<size_t>(seq) & RING_MASK];
+      slot.sequence = static_cast<uint64_t>(seq);
+      slot.symbol_id = rng & 15u;
+      slot.price = 10000 + static_cast<int32_t>((rng >> 4) & 4095u);
+      slot.qty = 10u + ((rng >> 16) & 511u);
+      slot.side = static_cast<uint8_t>((rng >> 25) & 1u);
+      slot.flags = static_cast<uint8_t>(i & 7u);
+
+      if ((i & 63u) == 63u || i + 1u == num_events) {
+        cursor_pub.value.store(seq, std::memory_order_release);
+      }
+    }
+
+    {
+      std::unique_lock<std::mutex> lk(sync_mtx);
+      cv_done.wait(lk, [&] { return active_workers == 0u; });
+    }
+
+    result += match_checksum;
+  }
+
+  uint32_t checksum() override { return result; }
+};
+
+class VwapsSlidingRisk : public Benchmark {
+private:
+  static constexpr uint32_t NUM_SYMBOLS = 32u;
+  static constexpr uint32_t WIN_CAP = 256u;
+  static constexpr uint32_t WIN_MASK = WIN_CAP - 1u;
+  static constexpr uint64_t VWAP_WINDOW_NS = 5000000ULL;
+  static constexpr uint64_t RATE_WINDOW_NS = 1000000ULL;
+  struct TickSample {
+    uint64_t ts_ns;
+    int64_t price_e4;
+    uint32_t qty;
+  };
+
+  struct alignas(64) SymbolRiskState {
+    TickSample ring[WIN_CAP];
+    uint32_t head;
+    uint32_t count;
+    int64_t sum_pv;
+    int64_t sum_vol;
+    int64_t last_vwap_e4;
+
+    int64_t net_pos;
+    int64_t gross_notional_e4;
+
+    uint64_t order_ts[16];
+    uint32_t ts_head;
+    uint32_t ts_count;
+  };
+
+  struct MarketEvent {
+    uint64_t ts_ns;
+    int64_t price_e4;
+    uint32_t qty;
+    uint8_t symbol_id;
+    uint8_t is_trade;
+    uint8_t side;
+  };
+
+  uint32_t result;
+  uint32_t num_events;
+  std::vector<MarketEvent> events;
+  std::vector<SymbolRiskState> sym_states;
+
+  static inline void update_vwap(SymbolRiskState &st, uint64_t ts,
+                                 int64_t price_e4, uint32_t qty) {
+    while (st.count > 0u) {
+      const TickSample &oldest = st.ring[st.head];
+      if (ts - oldest.ts_ns <= VWAP_WINDOW_NS && st.count < WIN_CAP) {
+        break;
+      }
+      st.sum_pv -= oldest.price_e4 * static_cast<int64_t>(oldest.qty);
+      st.sum_vol -= static_cast<int64_t>(oldest.qty);
+      st.head = (st.head + 1u) & WIN_MASK;
+      st.count--;
+    }
+
+    uint32_t tail = (st.head + st.count) & WIN_MASK;
+    st.ring[tail] = TickSample{ts, price_e4, qty};
+    st.count++;
+    st.sum_pv += price_e4 * static_cast<int64_t>(qty);
+    st.sum_vol += static_cast<int64_t>(qty);
+
+    if (st.sum_vol > 0) {
+      st.last_vwap_e4 = st.sum_pv / st.sum_vol;
+    }
+  }
+
+  static inline uint32_t check_and_apply_order(SymbolRiskState &st,
+                                               const MarketEvent &ev) {
+    while (st.ts_count > 0u &&
+           (ev.ts_ns - st.order_ts[st.ts_head] > RATE_WINDOW_NS)) {
+      st.ts_head = (st.ts_head + 1u) & 15u;
+      st.ts_count--;
+    }
+    if (st.ts_count >= 16u) {
+      return 1u;
+    }
+
+    if (st.last_vwap_e4 > 0) {
+      int64_t diff = std::abs(ev.price_e4 - st.last_vwap_e4);
+      int64_t max_dev = st.last_vwap_e4 / 40;
+      if (diff > max_dev) {
+        return 2u;
+      }
+    }
+
+    int64_t signed_qty = (ev.side == 0u) ? static_cast<int64_t>(ev.qty)
+                                         : -static_cast<int64_t>(ev.qty);
+    int64_t next_pos = st.net_pos + signed_qty;
+    if (std::abs(next_pos) > 25000) {
+      return 3u;
+    }
+
+    int64_t order_notional = ev.price_e4 * static_cast<int64_t>(ev.qty);
+    if (st.gross_notional_e4 + order_notional > 50000000000000LL) {
+      return 4u;
+    }
+
+    uint32_t ins_slot = (st.ts_head + st.ts_count) & 15u;
+    st.order_ts[ins_slot] = ev.ts_ns;
+    st.ts_count++;
+
+    st.net_pos = next_pos;
+    st.gross_notional_e4 += order_notional;
+    return 0u;
+  }
+
+public:
+  VwapsSlidingRisk() : result(0), num_events(0) {}
+  std::string name() const override { return "Core::HFT::VwapsSlidingRisk"; }
+
+  void prepare() override {
+    num_events = static_cast<uint32_t>(config_val("amount"));
+    if (num_events < 100u)
+      num_events = 300000u;
+
+    events.resize(num_events);
+    sym_states.resize(NUM_SYMBOLS);
+
+    int64_t base_prices[NUM_SYMBOLS];
+    for (uint32_t s = 0u; s < NUM_SYMBOLS; s++) {
+      base_prices[s] = (100 + static_cast<int64_t>(s * 7u)) * 10000;
+    }
+
+    uint64_t ts = 1000000000ULL;
+    for (uint32_t i = 0u; i < num_events; i++) {
+      ts += static_cast<uint64_t>(1500 + Helper::next_int(8500));
+      uint8_t sym = static_cast<uint8_t>(Helper::next_int(NUM_SYMBOLS));
+      uint8_t is_trade = (Helper::next_int(100) < 45) ? 1u : 0u;
+      uint8_t side = static_cast<uint8_t>(Helper::next_int(2));
+      uint32_t qty = static_cast<uint32_t>(50 + Helper::next_int(950));
+
+      int64_t jitter = static_cast<int64_t>(Helper::next_int(2001) - 1000) * 10;
+      if (!is_trade && Helper::next_int(100) < 8) {
+        jitter *= 8;
+      }
+      if (is_trade) {
+        base_prices[sym] =
+            std::max<int64_t>(100000, base_prices[sym] + (jitter >> 3));
+      }
+
+      events[i] =
+          MarketEvent{ts, base_prices[sym] + jitter, qty, sym, is_trade, side};
+    }
+  }
+
+  void run(int iteration_id) override {
+    for (uint32_t s = 0u; s < NUM_SYMBOLS; s++) {
+      SymbolRiskState &st = sym_states[s];
+      st.head = 0u;
+      st.count = 0u;
+      st.sum_pv = 0;
+      st.sum_vol = 0;
+      st.last_vwap_e4 = 0;
+      st.net_pos = 0;
+      st.gross_notional_e4 = 0;
+      st.ts_head = 0u;
+      st.ts_count = 0u;
+    }
+
+    uint32_t accepted = 0u;
+    uint32_t reject_codes[5] = {};
+    uint32_t hash = 2166136261u ^ static_cast<uint32_t>(iteration_id);
+
+    for (uint32_t i = 0u; i < num_events; i++) {
+      const MarketEvent &ev = events[i];
+      SymbolRiskState &st = sym_states[ev.symbol_id];
+
+      if (ev.is_trade) {
+        update_vwap(st, ev.ts_ns, ev.price_e4, ev.qty);
+        hash = (hash ^ static_cast<uint32_t>(st.last_vwap_e4)) * 16777619u;
+      } else {
+        uint32_t rc = check_and_apply_order(st, ev);
+        reject_codes[rc]++;
+        if (rc == 0u) {
+          accepted++;
+        }
+        hash = (hash * 31u) ^ (rc + (static_cast<uint32_t>(ev.symbol_id) << 8));
+      }
+    }
+
+    for (uint32_t s = 0u; s < NUM_SYMBOLS; s++) {
+      hash ^= static_cast<uint32_t>(sym_states[s].net_pos * 131 +
+                                    (sym_states[s].gross_notional_e4 >> 16));
+    }
+    result += hash ^ (accepted * 2654435761u) ^ reject_codes[2];
+  }
+
+  uint32_t checksum() override { return result; }
+};
+
+class ItchBookRebuild : public Benchmark {
+private:
+  static constexpr uint32_t MAX_ORDERS = 65536u;
+  static constexpr uint32_t HASH_CAP = 131072u;
+  static constexpr uint32_t HASH_MASK = HASH_CAP - 1u;
+  static constexpr uint32_t PRICE_LEVELS = 4096u;
+  static constexpr int32_t BASE_PRICE = 100000;
+  struct OrderNode {
+    uint64_t order_id;
+    int32_t price;
+    uint32_t shares;
+    uint8_t side;
+    uint8_t active;
+  };
+
+  struct IdSlot {
+    uint64_t order_id;
+    int32_t pool_idx;
+  };
+
+  uint32_t result;
+  uint32_t num_msgs;
+  uint32_t passes;
+
+  std::vector<uint8_t> wire_stream;
+  std::vector<OrderNode> order_pool;
+  std::vector<int32_t> free_stack;
+  std::vector<IdSlot> id_table;
+
+  std::array<uint64_t, PRICE_LEVELS> bid_vol;
+  std::array<uint64_t, PRICE_LEVELS> ask_vol;
+  int32_t best_bid_tick;
+  int32_t best_ask_tick;
+
+  static inline void put_u16_be(std::vector<uint8_t> &b, uint16_t v) {
+    b.push_back(static_cast<uint8_t>(v >> 8));
+    b.push_back(static_cast<uint8_t>(v));
+  }
+  static inline void put_u32_be(std::vector<uint8_t> &b, uint32_t v) {
+    b.push_back(static_cast<uint8_t>(v >> 24));
+    b.push_back(static_cast<uint8_t>(v >> 16));
+    b.push_back(static_cast<uint8_t>(v >> 8));
+    b.push_back(static_cast<uint8_t>(v));
+  }
+  static inline void put_u64_be(std::vector<uint8_t> &b, uint64_t v) {
+    put_u32_be(b, static_cast<uint32_t>(v >> 32));
+    put_u32_be(b, static_cast<uint32_t>(v));
+  }
+
+  static inline uint16_t get_u16_be(const uint8_t *p) {
+    return static_cast<uint16_t>((static_cast<uint16_t>(p[0]) << 8) | p[1]);
+  }
+  static inline uint32_t get_u32_be(const uint8_t *p) {
+    return (static_cast<uint32_t>(p[0]) << 24) |
+           (static_cast<uint32_t>(p[1]) << 16) |
+           (static_cast<uint32_t>(p[2]) << 8) | static_cast<uint32_t>(p[3]);
+  }
+  static inline uint64_t get_u64_be(const uint8_t *p) {
+    return (static_cast<uint64_t>(get_u32_be(p)) << 32) |
+           static_cast<uint64_t>(get_u32_be(p + 4));
+  }
+
+  void id_map_insert(uint64_t oid, int32_t pool_idx) {
+    uint32_t idx =
+        static_cast<uint32_t>(oid * 11400714819323198485ULL >> 47) & HASH_MASK;
+    int32_t first_tomb = -1;
+    for (uint32_t step = 0u; step < HASH_CAP; step++) {
+      uint32_t slot = (idx + step) & HASH_MASK;
+      int32_t cur = id_table[slot].pool_idx;
+      if (cur == -1) {
+        uint32_t target =
+            (first_tomb >= 0) ? static_cast<uint32_t>(first_tomb) : slot;
+        id_table[target] = IdSlot{oid, pool_idx};
+        return;
+      }
+      if (cur == -2 && first_tomb < 0) {
+        first_tomb = static_cast<int32_t>(slot);
+      } else if (cur >= 0 && id_table[slot].order_id == oid) {
+        id_table[slot].pool_idx = pool_idx;
+        return;
+      }
+    }
+  }
+
+  int32_t id_map_find(uint64_t oid, bool erase) {
+    uint32_t idx =
+        static_cast<uint32_t>(oid * 11400714819323198485ULL >> 47) & HASH_MASK;
+    for (uint32_t step = 0u; step < HASH_CAP; step++) {
+      uint32_t slot = (idx + step) & HASH_MASK;
+      int32_t cur = id_table[slot].pool_idx;
+      if (cur == -1)
+        return -1;
+      if (cur >= 0 && id_table[slot].order_id == oid) {
+        if (erase) {
+          id_table[slot].pool_idx = -2;
+        }
+        return cur;
+      }
+    }
+    return -1;
+  }
+
+  void add_level_qty(uint8_t side, int32_t price, uint32_t qty) {
+    int32_t tick = std::clamp(price - BASE_PRICE, 0,
+                              static_cast<int32_t>(PRICE_LEVELS) - 1);
+    if (side == 0u) {
+      bid_vol[tick] += qty;
+      if (tick > best_bid_tick)
+        best_bid_tick = tick;
+    } else {
+      ask_vol[tick] += qty;
+      if (tick < best_ask_tick)
+        best_ask_tick = tick;
+    }
+  }
+
+  void sub_level_qty(uint8_t side, int32_t price, uint32_t qty) {
+    int32_t tick = std::clamp(price - BASE_PRICE, 0,
+                              static_cast<int32_t>(PRICE_LEVELS) - 1);
+    if (side == 0u) {
+      bid_vol[tick] = (bid_vol[tick] >= qty) ? (bid_vol[tick] - qty) : 0u;
+      while (best_bid_tick >= 0 && bid_vol[best_bid_tick] == 0u) {
+        best_bid_tick--;
+      }
+    } else {
+      ask_vol[tick] = (ask_vol[tick] >= qty) ? (ask_vol[tick] - qty) : 0u;
+      while (best_ask_tick < static_cast<int32_t>(PRICE_LEVELS) &&
+             ask_vol[best_ask_tick] == 0u) {
+        best_ask_tick++;
+      }
+    }
+  }
+
+  void generate_itch_stream() {
+    wire_stream.clear();
+    wire_stream.reserve(static_cast<size_t>(num_msgs) * 32u);
+
+    std::vector<uint64_t> live_ids;
+    std::vector<uint32_t> live_qty;
+    live_ids.reserve(MAX_ORDERS);
+    live_qty.reserve(MAX_ORDERS);
+
+    uint64_t next_oid = 1000000ULL;
+
+    for (uint32_t i = 0u; i < num_msgs; i++) {
+      int action = Helper::next_int(100);
+      if (live_ids.size() < 256u ||
+          (action < 48 && live_ids.size() < MAX_ORDERS - 16u)) {
+        uint64_t oid = next_oid++;
+        uint8_t side = (Helper::next_int(2) == 0) ? 'B' : 'S';
+        uint32_t shares = static_cast<uint32_t>(100 + Helper::next_int(900));
+        int32_t tick_offset = (side == 'B') ? (1800 + Helper::next_int(220))
+                                            : (2030 + Helper::next_int(220));
+        int32_t price = BASE_PRICE + tick_offset;
+
+        put_u16_be(wire_stream, 36u);
+        wire_stream.push_back('A');
+        put_u16_be(wire_stream, 1u);
+        put_u16_be(wire_stream, 0u);
+        put_u64_be(wire_stream, static_cast<uint64_t>(i) * 1000ULL);
+        put_u64_be(wire_stream, oid);
+        wire_stream.push_back(side);
+        put_u32_be(wire_stream, shares);
+        put_u64_be(wire_stream, 0x4141504C20202020ULL);
+        put_u32_be(wire_stream, static_cast<uint32_t>(price));
+
+        live_ids.push_back(oid);
+        live_qty.push_back(shares);
+      } else {
+        size_t pick = static_cast<size_t>(
+            Helper::next_int(static_cast<int>(live_ids.size())));
+        uint64_t oid = live_ids[pick];
+        uint32_t rem = live_qty[pick];
+
+        if (action < 70 && rem > 100u) {
+          uint32_t exec_qty =
+              std::min(rem, static_cast<uint32_t>(50 + Helper::next_int(200)));
+          put_u16_be(wire_stream, 31u);
+          wire_stream.push_back('E');
+          put_u16_be(wire_stream, 1u);
+          put_u16_be(wire_stream, 0u);
+          put_u64_be(wire_stream, static_cast<uint64_t>(i) * 1000ULL);
+          put_u64_be(wire_stream, oid);
+          put_u32_be(wire_stream, exec_qty);
+          put_u64_be(wire_stream, 9000000ULL + i);
+
+          if (exec_qty >= rem) {
+            live_ids[pick] = live_ids.back();
+            live_qty[pick] = live_qty.back();
+            live_ids.pop_back();
+            live_qty.pop_back();
+          } else {
+            live_qty[pick] -= exec_qty;
+          }
+        } else if (action < 85) {
+          uint64_t new_oid = next_oid++;
+          uint32_t new_qty = static_cast<uint32_t>(100 + Helper::next_int(900));
+          int32_t new_price = BASE_PRICE + 1850 + Helper::next_int(350);
+
+          put_u16_be(wire_stream, 35u);
+          wire_stream.push_back('U');
+          put_u16_be(wire_stream, 1u);
+          put_u16_be(wire_stream, 0u);
+          put_u64_be(wire_stream, static_cast<uint64_t>(i) * 1000ULL);
+          put_u64_be(wire_stream, oid);
+          put_u64_be(wire_stream, new_oid);
+          put_u32_be(wire_stream, new_qty);
+          put_u32_be(wire_stream, static_cast<uint32_t>(new_price));
+
+          live_ids[pick] = new_oid;
+          live_qty[pick] = new_qty;
+        } else {
+          put_u16_be(wire_stream, 19u);
+          wire_stream.push_back('D');
+          put_u16_be(wire_stream, 1u);
+          put_u16_be(wire_stream, 0u);
+          put_u64_be(wire_stream, static_cast<uint64_t>(i) * 1000ULL);
+          put_u64_be(wire_stream, oid);
+
+          live_ids[pick] = live_ids.back();
+          live_qty[pick] = live_qty.back();
+          live_ids.pop_back();
+          live_qty.pop_back();
+        }
+      }
+    }
+  }
+
+  uint32_t replay_itch_stream() {
+    bid_vol.fill(0u);
+    ask_vol.fill(0u);
+    best_bid_tick = -1;
+    best_ask_tick = static_cast<int32_t>(PRICE_LEVELS);
+
+    std::fill(id_table.begin(), id_table.end(), IdSlot{0u, -1});
+    free_stack.clear();
+    for (int32_t i = static_cast<int32_t>(MAX_ORDERS) - 1; i >= 0; i--) {
+      order_pool[i].active = 0u;
+      free_stack.push_back(i);
+    }
+
+    const uint8_t *buf = wire_stream.data();
+    const size_t total = wire_stream.size();
+    size_t pos = 0u;
+    uint32_t bbo_hash = 2166136261u;
+
+    while (pos + 2u <= total) {
+      uint16_t msg_len = get_u16_be(buf + pos);
+      pos += 2u;
+      if (pos + msg_len > total || msg_len < 19u)
+        break;
+
+      const uint8_t *m = buf + pos;
+      char type = static_cast<char>(m[0]);
+
+      if (type == 'A' && msg_len >= 36u && !free_stack.empty()) {
+        uint64_t oid = get_u64_be(m + 13u);
+        uint8_t side = (m[21] == 'B') ? 0u : 1u;
+        uint32_t shares = get_u32_be(m + 22u);
+        int32_t price = static_cast<int32_t>(get_u32_be(m + 32u));
+
+        int32_t slot = free_stack.back();
+        free_stack.pop_back();
+        order_pool[slot] = OrderNode{oid, price, shares, side, 1u};
+        id_map_insert(oid, slot);
+        add_level_qty(side, price, shares);
+      } else if (type == 'E' && msg_len >= 31u) {
+        uint64_t oid = get_u64_be(m + 13u);
+        uint32_t exec_shares = get_u32_be(m + 21u);
+        int32_t slot = id_map_find(oid, false);
+        if (slot >= 0) {
+          OrderNode &ord = order_pool[slot];
+          uint32_t dec = std::min(ord.shares, exec_shares);
+          ord.shares -= dec;
+          sub_level_qty(ord.side, ord.price, dec);
+          if (ord.shares == 0u) {
+            id_map_find(oid, true);
+            ord.active = 0u;
+            free_stack.push_back(slot);
+          }
+        }
+      } else if (type == 'U' && msg_len >= 35u) {
+        uint64_t orig_oid = get_u64_be(m + 13u);
+        uint64_t new_oid = get_u64_be(m + 21u);
+        uint32_t new_shares = get_u32_be(m + 29u);
+        int32_t new_price = static_cast<int32_t>(get_u32_be(m + 33u));
+        int32_t slot = id_map_find(orig_oid, true);
+        if (slot >= 0) {
+          OrderNode &ord = order_pool[slot];
+          sub_level_qty(ord.side, ord.price, ord.shares);
+          ord.order_id = new_oid;
+          ord.price = new_price;
+          ord.shares = new_shares;
+          id_map_insert(new_oid, slot);
+          add_level_qty(ord.side, new_price, new_shares);
+        }
+      } else if (type == 'D' && msg_len >= 19u) {
+        uint64_t oid = get_u64_be(m + 13u);
+        int32_t slot = id_map_find(oid, true);
+        if (slot >= 0) {
+          OrderNode &ord = order_pool[slot];
+          sub_level_qty(ord.side, ord.price, ord.shares);
+          ord.active = 0u;
+          free_stack.push_back(slot);
+        }
+      }
+      uint32_t spread_sig =
+          static_cast<uint32_t>(best_bid_tick * 131 + best_ask_tick);
+      bbo_hash = (bbo_hash ^ spread_sig) * 16777619u;
+      pos += msg_len;
+    }
+    uint64_t top_bid_q = (best_bid_tick >= 0) ? bid_vol[best_bid_tick] : 0u;
+    uint64_t top_ask_q = (best_ask_tick < static_cast<int32_t>(PRICE_LEVELS))
+                             ? ask_vol[best_ask_tick]
+                             : 0u;
+    return bbo_hash ^ static_cast<uint32_t>(top_bid_q * 31u + top_ask_q);
+  }
+
+public:
+  ItchBookRebuild()
+      : result(0), num_msgs(0), passes(0), best_bid_tick(-1),
+        best_ask_tick(static_cast<int32_t>(PRICE_LEVELS)) {}
+  std::string name() const override { return "Core::HFT::ItchBookRebuild"; }
+  void prepare() override {
+    num_msgs = static_cast<uint32_t>(config_val("amount"));
+    passes = static_cast<uint32_t>(config_val("passes"));
+    if (num_msgs < 100u)
+      num_msgs = 80000u;
+    if (passes < 1u)
+      passes = 4u;
+    order_pool.resize(MAX_ORDERS);
+    free_stack.reserve(MAX_ORDERS);
+    id_table.resize(HASH_CAP);
+    generate_itch_stream();
+  }
+  void run(int iteration_id) override {
+    uint32_t acc = static_cast<uint32_t>(iteration_id) * 2654435761u;
+    for (uint32_t p = 0u; p < passes; p++) {
+      acc ^= replay_itch_stream() * (p + 1u);
+    }
+    result += acc;
+  }
+  uint32_t checksum() override { return result; }
+};
+
+// TESTS END
 
 void Benchmark::all(const std::string &single_bench) {
   double summary_time = 0.0;
@@ -52862,8 +64210,6 @@ void Benchmark::all(const std::string &single_bench) {
            []() { return std::make_unique<SATDPLL>(); }},
           {"Core::Render::IsoRenderer",
            []() { return std::make_unique<IsoRenderer>(); }},
-          {"Core::Render::IsoPainterSort",
-           []() { return std::make_unique<IsoPainterSort>(); }},
 
           {"Core::Render::IsoRaycast",
            []() { return std::make_unique<IsoRaycast>(); }},
@@ -53293,6 +64639,103 @@ void Benchmark::all(const std::string &single_bench) {
           {"Core::Concurrency::ParallelMergeSort",
            []() { return std::make_unique<ParallelMergeSort>(); }},
 
+          {"Core::Meta::VariantDispatchPipeline",
+           []() { return std::make_unique<VariantDispatchPipeline>(); }},
+          {"Core::Exceptions::ErrorsDeepRAII",
+           []() { return std::make_unique<ErrorsDeepRAII>(); }},
+          {"Core::Parsing::BitfieldPacketDecoder",
+           []() { return std::make_unique<BitfieldPacketDecoder>(); }},
+          {"Core::Abstractions::IteratorAdaptorPipeline",
+           []() { return std::make_unique<IteratorAdaptorPipeline>(); }},
+          {"Core::Concurrency::LockFreeCasRing",
+           []() { return std::make_unique<LockFreeCasRing>(); }},
+          {"Core::Games::BitboardCheckers",
+           []() { return std::make_unique<BitboardCheckers>(); }},
+          {"Core::Games::WaveFunctionCollapse",
+           []() { return std::make_unique<WaveFunctionCollapse>(); }},
+          {"Core::Games::FovShadowcasting",
+           []() { return std::make_unique<FovShadowcasting>(); }},
+          {"Core::Games::JumpPointSearch",
+           []() { return std::make_unique<JumpPointSearch>(); }},
+          {"Core::Games::FallingSand",
+           []() { return std::make_unique<FallingSand>(); }},
+          {"Core::Games::MarchingSquares",
+           []() { return std::make_unique<MarchingSquares>(); }},
+          {"Core::Abstractions::RawBaseline",
+           []() { return std::make_unique<RawBaseline>(); }},
+          {"Core::Abstractions::ZeroCostLayers",
+           []() { return std::make_unique<ZeroCostLayers>(); }},
+          {"Core::OOP::DiamondDispatch",
+           []() { return std::make_unique<DiamondDispatch>(); }},
+          {"Core::Memory::AliasRestrictKernel",
+           []() { return std::make_unique<AliasRestrictKernel>(); }},
+          {"Core::Errors::ExpectedResultChain",
+           []() { return std::make_unique<ExpectedResultChain>(); }},
+          {"Core::Games::VoxelMeshGreedy",
+           []() { return std::make_unique<VoxelMeshGreedy>(); }},
+          {"Core::Games::RtsLockstepSim",
+           []() { return std::make_unique<RtsLockstepSim>(); }},
+          {"Core::Games::Match3CascadeSolver",
+           []() { return std::make_unique<Match3CascadeSolver>(); }},
+          {"Core::Games::FactorioBeltSim",
+           []() { return std::make_unique<FactorioBeltSim>(); }},
+          {"Core::Games::RoguelikeTurnSim",
+           []() { return std::make_unique<RoguelikeTurnSim>(); }},
+          {"Core::Games::CardDeckbuilderSim",
+           []() { return std::make_unique<CardDeckbuilderSim>(); }},
+          {"Core::Games::RhythmJudgeReplay",
+           []() { return std::make_unique<RhythmJudgeReplay>(); }},
+          {"Core::Strings::ShortStringSSO",
+           []() { return std::make_unique<ShortStringSSO>(); }},
+          {"Core::Algorithms::BranchlessFilter",
+           []() { return std::make_unique<BranchlessFilter>(); }},
+          {"Core::Emulation::NesEmulator",
+           []() { return std::make_unique<NesEmulator>(); }},
+          {"Core::Encoding::BinaryStructPackUnpack",
+           []() { return std::make_unique<BinaryStructPackUnpack>(); }},
+          {"Core::Concurrency::ContendedSharedMap",
+           []() { return std::make_unique<ContendedSharedMap>(); }},
+          {"Core::Doom::BspTraversalClip",
+           []() { return std::make_unique<BspTraversalClip>(); }},
+          {"Core::Doom::ColumnSpanRaster",
+           []() { return std::make_unique<ColumnSpanRaster>(); }},
+          {"Core::Doom::SectorSightPhysics",
+           []() { return std::make_unique<SectorSightPhysics>(); }},
+          {"Core::Doom::WadPatchBlitter",
+           []() { return std::make_unique<WadPatchBlitter>(); }},
+          {"Core::Web::CssSelectorCascade",
+           []() { return std::make_unique<CssSelectorCascade>(); }},
+          {"Core::Web::FlexBlockLayout",
+           []() { return std::make_unique<FlexBlockLayout>(); }},
+          {"Core::Web::DomPaintCompositor",
+           []() { return std::make_unique<DomPaintCompositor>(); }},
+          {"Core::Web::HtmlTokenizer",
+           []() { return std::make_unique<HtmlTokenizer>(); }},
+          {"Core::Web::HtmlTreeBuilder",
+           []() { return std::make_unique<HtmlTreeBuilder>(); }},
+          {"Core::Web::HtmlEntityDecoder",
+           []() { return std::make_unique<HtmlEntityDecoder>(); }},
+          {"Core::Net::UriParser",
+           []() { return std::make_unique<UriParser>(); }},
+          {"Core::Net::Http2FrameHpack",
+           []() { return std::make_unique<Http2FrameHpack>(); }},
+          {"Core::Net::DnsPacketCodec",
+           []() { return std::make_unique<DnsPacketCodec>(); }},
+          {"Core::Media::PngFilterAdler",
+           []() { return std::make_unique<PngFilterAdler>(); }},
+          {"Core::Media::JpegBlockCodec",
+           []() { return std::make_unique<JpegBlockCodec>(); }},
+          {"Core::Media::MpegMotionCodec",
+           []() { return std::make_unique<MpegMotionCodec>(); }},
+          {"Core::HFT::FixFastWireCodec",
+           []() { return std::make_unique<FixFastWireCodec>(); }},
+          {"Core::HFT::RingDisruptorBus",
+           []() { return std::make_unique<RingDisruptorBus>(); }},
+          {"Core::HFT::VwapsSlidingRisk",
+           []() { return std::make_unique<VwapsSlidingRisk>(); }},
+          {"Core::HFT::ItchBookRebuild",
+           []() { return std::make_unique<ItchBookRebuild>(); }},
+
       };
 
   const auto all_keys = config_keys();
@@ -53374,7 +64817,11 @@ int main(int argc, char *argv[]) {
 
   static std::string slow_config = R"(
 [
+    {"name":"Core::Abstractions::IteratorAdaptorPipeline","iterations":50,"amount":10800000,"checksum":161992103},
+    {"name":"Core::Abstractions::RawBaseline","iterations":80,"amount":6900000,"checksum":2388245724},
+    {"name":"Core::Abstractions::ZeroCostLayers","iterations":80,"amount":7500000,"checksum":1736751232},
     {"name":"Core::Algorithms::BloomFilter","iterations":120,"items":100000,"queries":30000,"bits":64,"checksum":4320000},
+    {"name":"Core::Algorithms::BranchlessFilter","iterations":40,"amount":3720000,"checksum":1082528891},
     {"name":"Core::Algorithms::CYKParser","iterations":28,"amount":200,"checksum":33},
     {"name":"Core::Algorithms::ConvexHullTrick","iterations":300,"n":50000,"queries":10000,"checksum":3710438784},
     {"name":"Core::Algorithms::GeneticAlgorithm","iterations":5,"pop_size":250,"dimensions":64,"generations":200,"checksum":3716922676},
@@ -53402,8 +64849,10 @@ int main(int argc, char *argv[]) {
     {"name":"Core::Coding::ReedSolomonGF256","checksum":3281438457,"iterations":220,"amount":223,"passes":128},
     {"name":"Core::Compiler::RegisterAllocation","iterations":80,"amount":3000,"checksum":3032222496},
     {"name":"Core::Compression::LZ4Block","checksum":1876445840,"iterations":10,"amount":700000,"passes":32},
+    {"name":"Core::Concurrency::ContendedSharedMap","iterations":15,"threads":8,"ops":65000,"checksum":695005543},
     {"name":"Core::Concurrency::FalseSharingPacked","checksum":2758033456,"iterations":20,"amount":2097152},
     {"name":"Core::Concurrency::FalseSharingPadded","checksum":1431887417,"iterations":35,"amount":8097152},
+    {"name":"Core::Concurrency::LockFreeCasRing","iterations":20,"amount":375000,"checksum":995147580},
     {"name":"Core::Concurrency::ParallelMergeSort","checksum":3255187197,"iterations":20,"amount":1697152},
     {"name":"Core::Concurrency::SPSCQueue","checksum":1190137362,"iterations":90,"amount":1048576},
     {"name":"Core::Concurrency::WorkStealingDeque","checksum":2768647820,"iterations":260,"amount":32000},
@@ -53437,19 +64886,35 @@ int main(int argc, char *argv[]) {
     {"name":"Core::Database::RoaringBitmapOps","checksum":3517782411,"iterations":35,"n":400000,"queries":178},
     {"name":"Core::Distributed::RaftConsensus","iterations":100,"nodes":100,"ticks":10000,"checksum":1833817416},
     {"name":"Core::Document::PdfDocumentEngine","checksum":1012585854,"iterations":85,"amount":256,"passes":16},
+    {"name":"Core::Doom::BspTraversalClip","iterations":30,"views":1600,"checksum":1475165329},
+    {"name":"Core::Doom::ColumnSpanRaster","iterations":30,"frames":430,"checksum":3475513088},
+    {"name":"Core::Doom::SectorSightPhysics","iterations":30,"mobjs":260,"ticks":950,"checksum":187936555},
+    {"name":"Core::Doom::WadPatchBlitter","iterations":25,"sprites":128,"frames":58,"checksum":2668398923},
     {"name":"Core::ECS::EntityAoS","checksum":2184352331,"iterations":21,"amount":65536,"passes":40},
     {"name":"Core::ECS::EntitySoA","checksum":2184352331,"iterations":21,"amount":65536,"passes":40},
+    {"name":"Core::Emulation::NesEmulator","iterations":15,"frames":90,"checksum":4258015546},
+    {"name":"Core::Encoding::BinaryStructPackUnpack","iterations":40,"amount":960000,"checksum":3405842838},
     {"name":"Core::Encoding::ProtobufWire","checksum":3672305178,"iterations":25,"amount":8192,"passes":12},
     {"name":"Core::Encoding::QRCodeGen","iterations":10,"num_codes":780,"version":6,"checksum":3890871730},
     {"name":"Core::Encoding::QRCodeParser","iterations":10,"num_codes":1000,"version":6,"checksum":1185574452},
     {"name":"Core::Encoding::ZstdFseLite","checksum":1385783875,"iterations":40,"amount":180000,"passes":16},
+    {"name":"Core::Errors::ExpectedResultChain","iterations":40,"amount":800000,"checksum":1329455383},
+    {"name":"Core::Exceptions::ErrorsDeepRAII","iterations":40,"amount":2920000,"checksum":1779479490},
     {"name":"Core::Games::AntBridge","checksum":258478056,"iterations":11,"grid_size":200,"ants":1000,"ticks":3000},
+    {"name":"Core::Games::BitboardCheckers","iterations":10,"depth":9,"checksum":3311665136},
     {"name":"Core::Games::Blackjack","iterations":19000,"amount":256,"checksum":561115},
+    {"name":"Core::Games::CardDeckbuilderSim","iterations":50,"encounters":17800,"turns":45,"checksum":579255657},
     {"name":"Core::Games::ConnectFour","iterations":31000,"checksum":37200},
     {"name":"Core::Games::DumbSnake","checksum":3814,"iterations":140,"grid_size":1000,"ticks":10000},
     {"name":"Core::Games::Durak","iterations":10000,"amount":64,"checksum":31273341},
+    {"name":"Core::Games::FactorioBeltSim","iterations":25,"belts":4096,"ticks":1900,"checksum":328014729},
+    {"name":"Core::Games::FallingSand","iterations":15,"width":512,"height":512,"ticks":195,"checksum":547854882},
+    {"name":"Core::Games::FovShadowcasting","iterations":25,"grid_size":1024,"sources":12800,"radius":64,"checksum":3619965738},
     {"name":"Core::Games::GameOfLifeFlat","iterations":19,"w":2500,"h":2500,"checksum":27422000},
+    {"name":"Core::Games::JumpPointSearch","iterations":20,"grid_size":512,"queries":300,"checksum":3317548207},
     {"name":"Core::Games::LightsOut","iterations":190,"w":8,"h":8,"checksum":654588},
+    {"name":"Core::Games::MarchingSquares","iterations":260,"grid_size":1536,"threshold":320,"checksum":3684926697},
+    {"name":"Core::Games::Match3CascadeSolver","iterations":40,"w":48,"h":48,"moves":3700,"checksum":1742690},
     {"name":"Core::Games::MicroChess","iterations":22,"board_size":8,"depth":5,"checksum":851968},
     {"name":"Core::Games::MicroGo","iterations":500,"size":19,"checksum":21179},
     {"name":"Core::Games::Minesweeper","iterations":500,"w":500,"h":500,"checksum":149726040},
@@ -53458,6 +64923,9 @@ int main(int argc, char *argv[]) {
     {"name":"Core::Games::PokerEval","iterations":2200,"amount":10000,"checksum":2988200304},
     {"name":"Core::Games::PrisonersDilemma","iterations":14,"rounds":490,"strategies":200,"checksum":1869092560},
     {"name":"Core::Games::Reversi","iterations":320,"depth":8,"checksum":12332352},
+    {"name":"Core::Games::RhythmJudgeReplay","iterations":25,"notes":450000,"checksum":3264136174},
+    {"name":"Core::Games::RoguelikeTurnSim","iterations":160,"w":128,"h":128,"turns":1100,"monsters":160,"checksum":1092362},
+    {"name":"Core::Games::RtsLockstepSim","iterations":15,"units":3400,"ticks":145,"checksum":256710929},
     {"name":"Core::Games::SmartSnake","checksum":69,"iterations":12,"grid_size":70,"ticks":70},
     {"name":"Core::Games::Sokoban","iterations":65,"w":20,"h":20,"checksum":31200000},
     {"name":"Core::Games::SolitaireKlondike","iterations":220,"amount":10000,"checksum":15619792},
@@ -53465,7 +64933,9 @@ int main(int argc, char *argv[]) {
     {"name":"Core::Games::SudokuSolve1","iterations":6000,"checksum":7200},
     {"name":"Core::Games::SudokuSolve2","iterations":44000,"checksum":52800},
     {"name":"Core::Games::TetrisAI","iterations":19,"w":50,"h":50,"checksum":1084390373},
+    {"name":"Core::Games::VoxelMeshGreedy","iterations":30,"chunks":68,"checksum":1647677228},
     {"name":"Core::Games::WarGame","iterations":2200,"amount":256,"checksum":305743},
+    {"name":"Core::Games::WaveFunctionCollapse","iterations":5,"grid_size":60,"checksum":702466694},
     {"name":"Core::Geometry::ClosestPair","iterations":65,"points":50000,"checksum":2755227369},
     {"name":"Core::Geometry::DelaunayTriangulation","iterations":10,"points":4300,"checksum":3081117604},
     {"name":"Core::Geometry::GJKCollision2D","checksum":3369699501,"iterations":50,"amount":512,"passes":34},
@@ -53481,6 +64951,10 @@ int main(int argc, char *argv[]) {
     {"name":"Core::Graph::StronglyConnectedComponents","iterations":60,"num_vertices":55000,"avg_degree":36,"checksum":4162823600},
     {"name":"Core::Graph::TSP","iterations":16,"cities":1760,"passes":20,"checksum":626373},
     {"name":"Core::Graph::TopologicalSort","iterations":200,"amount":200000,"checksum":1967288976},
+    {"name":"Core::HFT::FixFastWireCodec","iterations":20,"amount":59000,"passes":8,"checksum":590916548},
+    {"name":"Core::HFT::ItchBookRebuild","iterations":15,"amount":2500000,"passes":420,"checksum":125471516},
+    {"name":"Core::HFT::RingDisruptorBus","iterations":20,"amount":9500000,"checksum":2430402793},
+    {"name":"Core::HFT::VwapsSlidingRisk","iterations":25,"amount":3000000,"checksum":3256653528},
     {"name":"Core::Logic::CDCLSat","iterations":630,"vars":200,"clauses":850,"checksum":13994},
     {"name":"Core::Logic::HornSAT","iterations":1300,"vars":20000,"rules":80000,"checksum":2819836},
     {"name":"Core::Logic::ResolutionProver","iterations":750,"vars":100,"axioms":500,"checksum":4860900},
@@ -53512,10 +64986,20 @@ int main(int argc, char *argv[]) {
     {"name":"Core::Math::PolynomialRoots","iterations":900,"degree":16,"iters":1024,"checksum":4094045776},
     {"name":"Core::Math::StatisticalMoments","iterations":95,"samples":500000,"window":512,"checksum":39153634},
     {"name":"Core::Math::WaveletTransform","iterations":33,"width":1500,"height":1500,"levels":6,"checksum":1941221977},
+    {"name":"Core::Media::JpegBlockCodec","iterations":20,"width":544,"height":544,"passes":4,"checksum":3321305676},
+    {"name":"Core::Media::MpegMotionCodec","iterations":15,"width":640,"height":480,"frames":19,"checksum":3002299481},
+    {"name":"Core::Media::PngFilterAdler","iterations":20,"width":616,"height":616,"passes":4,"checksum":1100708045},
+    {"name":"Core::Memory::AliasRestrictKernel","iterations":30,"amount":750000,"passes":16,"checksum":3593624650},
+    {"name":"Core::Meta::VariantDispatchPipeline","iterations":40,"amount":3350000,"checksum":1961653484},
+    {"name":"Core::Net::DnsPacketCodec","iterations":25,"amount":9000,"passes":16,"checksum":1084796934},
     {"name":"Core::Net::Http1Parser","checksum":3133849814,"iterations":50,"amount":4096,"passes":16},
+    {"name":"Core::Net::Http2FrameHpack","iterations":30,"amount":32000,"passes":32,"checksum":3314108194},
+    {"name":"Core::Net::UriParser","iterations":20,"amount":180000,"checksum":537840992},
+    {"name":"Core::OOP::DiamondDispatch","iterations":60,"amount":800000,"checksum":425568699},
     {"name":"Core::OS::MemoryAllocator","iterations":35,"arena_size":5000000,"num_ops":1400000,"num_slots":50000,"checksum":4260175716},
     {"name":"Core::OS::OSScheduler","iterations":65,"processes":7000,"quantum":16,"checksum":2317365509},
     {"name":"Core::OS::PageReplacement","iterations":650,"frames":1000,"pages":15000,"trace_length":100000,"checksum":3535329896},
+    {"name":"Core::Parsing::BitfieldPacketDecoder","iterations":45,"amount":7500000,"checksum":2672353044},
     {"name":"Core::Parsing::EarleyParser","iterations":10,"num_sentences":8000,"max_len":38,"checksum":828184712},
     {"name":"Core::Parsing::LRParser","iterations":15,"num_expressions":1300,"expr_depth":10,"checksum":693495585},
     {"name":"Core::Parsing::PrattParser","iterations":10,"num_expressions":5400,"expr_depth":11,"checksum":271373771},
@@ -53528,7 +65012,6 @@ int main(int argc, char *argv[]) {
     {"name":"Core::Render::ConnectedComponents","iterations":30,"width":2900,"height":2900,"checksum":2696228421},
     {"name":"Core::Render::ImageHistogram","iterations":25,"width":2024,"height":2024,"checksum":4052089261},
     {"name":"Core::Render::IsoDepthSort","iterations":75,"amount":10000,"checksum":449912160},
-    {"name":"Core::Render::IsoPainterSort","iterations":95,"amount":10000,"checksum":70922524},
     {"name":"Core::Render::IsoRaycast","iterations":30,"amount":10000,"checksum":2600468480},
     {"name":"Core::Render::IsoRenderer","iterations":40,"amount":120,"checksum":2494671328},
     {"name":"Core::Render::IsoTileRaster","iterations":38,"amount":220,"checksum":3216737213},
@@ -53568,11 +65051,18 @@ int main(int argc, char *argv[]) {
     {"name":"Core::Strings::Manacher","iterations":120,"n":1000000,"checksum":167014368},
     {"name":"Core::Strings::MyersBitapFuzzy","checksum":3211220652,"iterations":15,"amount":65536,"patterns":32,"passes":12},
     {"name":"Core::Strings::PalindromicTree","iterations":1100,"n":100000,"checksum":142480800},
+    {"name":"Core::Strings::ShortStringSSO","iterations":25,"amount":150000,"checksum":6423562},
     {"name":"Core::Strings::SubstringOccurrences","iterations":120,"n":100000,"checksum":2747661568},
     {"name":"Core::Strings::SuffixArrayLCP","iterations":75,"n":100000,"checksum":3301101286},
     {"name":"Core::Strings::ZFunction","iterations":145,"n":16384,"queries":256,"checksum":3133392},
     {"name":"Core::VM::RegisterBytecodeVM","checksum":44833572,"iterations":45,"amount":4096,"passes":96},
     {"name":"Core::VM::StackBytecodeVM","checksum":1985344673,"iterations":35,"amount":3500,"passes":70},
+    {"name":"Core::Web::CssSelectorCascade","iterations":20,"nodes":13500,"rules":850,"checksum":1948121874},
+    {"name":"Core::Web::DomPaintCompositor","iterations":20,"width":1920,"height":1080,"nodes":30500,"checksum":2614033050},
+    {"name":"Core::Web::FlexBlockLayout","iterations":420,"nodes":200000,"width":1920,"checksum":3822648848},
+    {"name":"Core::Web::HtmlEntityDecoder","iterations":30,"bytes":1048576,"repeats":12,"checksum":2754891200},
+    {"name":"Core::Web::HtmlTokenizer","iterations":25,"bytes":2097152,"repeats":16,"checksum":542080122},
+    {"name":"Core::Web::HtmlTreeBuilder","iterations":35,"tokens":4500000,"checksum":3735691998},
     {"name":"LA2::Alg::BSearch","checksum":3272195584,"amount":1000000,"queries":100000,"iterations":260},
     {"name":"LA2::Alg::BitCount","checksum":3435079584,"amount":5000000,"iterations":80},
     {"name":"LA2::Alg::CountDistinct","checksum":2519424,"iterations":15,"amount":5000000},
@@ -53682,7 +65172,11 @@ int main(int argc, char *argv[]) {
 
   static std::string middle_config = R"(
 [
+    {"name":"Core::Abstractions::IteratorAdaptorPipeline","iterations":10,"amount":10800000,"checksum":3619703579},
+    {"name":"Core::Abstractions::RawBaseline","iterations":16,"amount":6900000,"checksum":771975856},
+    {"name":"Core::Abstractions::ZeroCostLayers","iterations":16,"amount":7500000,"checksum":1790749631},
     {"name":"Core::Algorithms::BloomFilter","iterations":24,"items":100000,"queries":30000,"bits":64,"checksum":840000},
+    {"name":"Core::Algorithms::BranchlessFilter","iterations":8,"amount":3720000,"checksum":2234729524},
     {"name":"Core::Algorithms::CYKParser","iterations":5,"amount":200,"checksum":6},
     {"name":"Core::Algorithms::ConvexHullTrick","iterations":60,"n":50000,"queries":10000,"checksum":1601081216},
     {"name":"Core::Algorithms::GeneticAlgorithm","iterations":1,"pop_size":250,"dimensions":64,"generations":200,"checksum":1230055657},
@@ -53710,8 +65204,10 @@ int main(int argc, char *argv[]) {
     {"name":"Core::Coding::ReedSolomonGF256","checksum":2004606930,"iterations":44,"amount":223,"passes":128},
     {"name":"Core::Compiler::RegisterAllocation","iterations":16,"amount":3000,"checksum":3687135113},
     {"name":"Core::Compression::LZ4Block","checksum":1478705999,"iterations":2,"amount":700000,"passes":32},
+    {"name":"Core::Concurrency::ContendedSharedMap","iterations":3,"threads":8,"ops":65000,"checksum":2224148703},
     {"name":"Core::Concurrency::FalseSharingPacked","checksum":131476163,"iterations":4,"amount":2097152},
     {"name":"Core::Concurrency::FalseSharingPadded","checksum":3325702248,"iterations":7,"amount":8097152},
+    {"name":"Core::Concurrency::LockFreeCasRing","iterations":4,"amount":375000,"checksum":1627490223},
     {"name":"Core::Concurrency::ParallelMergeSort","checksum":2729857949,"iterations":4,"amount":1697152},
     {"name":"Core::Concurrency::SPSCQueue","checksum":1094859012,"iterations":18,"amount":1048576},
     {"name":"Core::Concurrency::WorkStealingDeque","checksum":496751540,"iterations":52,"amount":32000},
@@ -53745,19 +65241,35 @@ int main(int argc, char *argv[]) {
     {"name":"Core::Database::RoaringBitmapOps","checksum":1955876079,"iterations":7,"n":400000,"queries":178},
     {"name":"Core::Distributed::RaftConsensus","iterations":20,"nodes":100,"ticks":10000,"checksum":2851656993},
     {"name":"Core::Document::PdfDocumentEngine","checksum":711777919,"iterations":17,"amount":256,"passes":16},
+    {"name":"Core::Doom::BspTraversalClip","iterations":6,"views":1600,"checksum":2795207441},
+    {"name":"Core::Doom::ColumnSpanRaster","iterations":6,"frames":430,"checksum":1331357786},
+    {"name":"Core::Doom::SectorSightPhysics","iterations":6,"mobjs":260,"ticks":950,"checksum":1674684055},
+    {"name":"Core::Doom::WadPatchBlitter","iterations":5,"sprites":128,"frames":58,"checksum":362093590},
     {"name":"Core::ECS::EntityAoS","checksum":4038476255,"iterations":4,"amount":65536,"passes":40},
     {"name":"Core::ECS::EntitySoA","checksum":4038476255,"iterations":4,"amount":65536,"passes":40},
+    {"name":"Core::Emulation::NesEmulator","iterations":3,"frames":90,"checksum":4095298564},
+    {"name":"Core::Encoding::BinaryStructPackUnpack","iterations":8,"amount":960000,"checksum":3556687120},
     {"name":"Core::Encoding::ProtobufWire","checksum":1055512934,"iterations":5,"amount":8192,"passes":12},
     {"name":"Core::Encoding::QRCodeGen","iterations":2,"num_codes":780,"version":6,"checksum":1877807672},
     {"name":"Core::Encoding::QRCodeParser","iterations":2,"num_codes":1000,"version":6,"checksum":2443877261},
     {"name":"Core::Encoding::ZstdFseLite","checksum":382697487,"iterations":8,"amount":180000,"passes":16},
+    {"name":"Core::Errors::ExpectedResultChain","iterations":8,"amount":800000,"checksum":2983968012},
+    {"name":"Core::Exceptions::ErrorsDeepRAII","iterations":8,"amount":2920000,"checksum":3717781536},
     {"name":"Core::Games::AntBridge","checksum":59647960,"iterations":2,"grid_size":200,"ants":1000,"ticks":3000},
+    {"name":"Core::Games::BitboardCheckers","iterations":2,"depth":9,"checksum":1249766671},
     {"name":"Core::Games::Blackjack","iterations":3800,"amount":256,"checksum":111831},
+    {"name":"Core::Games::CardDeckbuilderSim","iterations":10,"encounters":17800,"turns":45,"checksum":115928157},
     {"name":"Core::Games::ConnectFour","iterations":6200,"checksum":7440},
     {"name":"Core::Games::DumbSnake","checksum":751,"iterations":28,"grid_size":1000,"ticks":10000},
     {"name":"Core::Games::Durak","iterations":2000,"amount":64,"checksum":6253602},
+    {"name":"Core::Games::FactorioBeltSim","iterations":5,"belts":4096,"ticks":1900,"checksum":326064935},
+    {"name":"Core::Games::FallingSand","iterations":3,"width":512,"height":512,"ticks":195,"checksum":1100798167},
+    {"name":"Core::Games::FovShadowcasting","iterations":5,"grid_size":1024,"sources":12800,"radius":64,"checksum":2827038213},
     {"name":"Core::Games::GameOfLifeFlat","iterations":3,"w":2500,"h":2500,"checksum":6334078},
+    {"name":"Core::Games::JumpPointSearch","iterations":4,"grid_size":512,"queries":300,"checksum":390443468},
     {"name":"Core::Games::LightsOut","iterations":38,"w":8,"h":8,"checksum":129195},
+    {"name":"Core::Games::MarchingSquares","iterations":52,"grid_size":1536,"threshold":320,"checksum":3150324779},
+    {"name":"Core::Games::Match3CascadeSolver","iterations":8,"w":48,"h":48,"moves":3700,"checksum":329360},
     {"name":"Core::Games::MicroChess","iterations":4,"board_size":8,"depth":5,"checksum":131972},
     {"name":"Core::Games::MicroGo","iterations":100,"size":19,"checksum":4448},
     {"name":"Core::Games::Minesweeper","iterations":100,"w":500,"h":500,"checksum":29745240},
@@ -53766,6 +65278,9 @@ int main(int argc, char *argv[]) {
     {"name":"Core::Games::PokerEval","iterations":440,"amount":10000,"checksum":1456633520},
     {"name":"Core::Games::PrisonersDilemma","iterations":3,"rounds":490,"strategies":200,"checksum":467272561},
     {"name":"Core::Games::Reversi","iterations":64,"depth":8,"checksum":2440778},
+    {"name":"Core::Games::RhythmJudgeReplay","iterations":5,"notes":450000,"checksum":1364141565},
+    {"name":"Core::Games::RoguelikeTurnSim","iterations":32,"w":128,"h":128,"turns":1100,"monsters":160,"checksum":172542},
+    {"name":"Core::Games::RtsLockstepSim","iterations":3,"units":3400,"ticks":145,"checksum":57326430},
     {"name":"Core::Games::SmartSnake","checksum":20,"iterations":3,"grid_size":70,"ticks":70},
     {"name":"Core::Games::Sokoban","iterations":13,"w":20,"h":20,"checksum":6000000},
     {"name":"Core::Games::SolitaireKlondike","iterations":44,"amount":10000,"checksum":3075806},
@@ -53773,7 +65288,9 @@ int main(int argc, char *argv[]) {
     {"name":"Core::Games::SudokuSolve1","iterations":1200,"checksum":1440},
     {"name":"Core::Games::SudokuSolve2","iterations":8800,"checksum":10560},
     {"name":"Core::Games::TetrisAI","iterations":3,"w":50,"h":50,"checksum":605331728},
+    {"name":"Core::Games::VoxelMeshGreedy","iterations":6,"chunks":68,"checksum":930058661},
     {"name":"Core::Games::WarGame","iterations":440,"amount":256,"checksum":61226},
+    {"name":"Core::Games::WaveFunctionCollapse","iterations":2,"grid_size":60,"checksum":2491739814},
     {"name":"Core::Geometry::ClosestPair","iterations":13,"points":50000,"checksum":200755606},
     {"name":"Core::Geometry::DelaunayTriangulation","iterations":2,"points":4300,"checksum":3991504873},
     {"name":"Core::Geometry::GJKCollision2D","checksum":3087752211,"iterations":10,"amount":512,"passes":34},
@@ -53789,6 +65306,10 @@ int main(int argc, char *argv[]) {
     {"name":"Core::Graph::StronglyConnectedComponents","iterations":12,"num_vertices":55000,"avg_degree":36,"checksum":3206032219},
     {"name":"Core::Graph::TSP","iterations":3,"cities":1760,"passes":20,"checksum":131868},
     {"name":"Core::Graph::TopologicalSort","iterations":40,"amount":200000,"checksum":3829431632},
+    {"name":"Core::HFT::FixFastWireCodec","iterations":4,"amount":59000,"passes":8,"checksum":3052182110},
+    {"name":"Core::HFT::ItchBookRebuild","iterations":3,"amount":2500000,"passes":420,"checksum":3770257859},
+    {"name":"Core::HFT::RingDisruptorBus","iterations":4,"amount":9500000,"checksum":865649145},
+    {"name":"Core::HFT::VwapsSlidingRisk","iterations":5,"amount":3000000,"checksum":2401431180},
     {"name":"Core::Logic::CDCLSat","iterations":126,"vars":200,"clauses":850,"checksum":2781},
     {"name":"Core::Logic::HornSAT","iterations":260,"vars":20000,"rules":80000,"checksum":563984},
     {"name":"Core::Logic::ResolutionProver","iterations":150,"vars":100,"axioms":500,"checksum":972180},
@@ -53820,10 +65341,20 @@ int main(int argc, char *argv[]) {
     {"name":"Core::Math::PolynomialRoots","iterations":180,"degree":16,"iters":1024,"checksum":4254782992},
     {"name":"Core::Math::StatisticalMoments","iterations":19,"samples":500000,"window":512,"checksum":7423892},
     {"name":"Core::Math::WaveletTransform","iterations":6,"width":1500,"height":1500,"levels":6,"checksum":1451118398},
+    {"name":"Core::Media::JpegBlockCodec","iterations":4,"width":544,"height":544,"passes":4,"checksum":506742959},
+    {"name":"Core::Media::MpegMotionCodec","iterations":3,"width":640,"height":480,"frames":19,"checksum":1882222095},
+    {"name":"Core::Media::PngFilterAdler","iterations":4,"width":616,"height":616,"passes":4,"checksum":3905346009},
+    {"name":"Core::Memory::AliasRestrictKernel","iterations":6,"amount":750000,"passes":16,"checksum":4909012},
+    {"name":"Core::Meta::VariantDispatchPipeline","iterations":8,"amount":3350000,"checksum":2435637174},
+    {"name":"Core::Net::DnsPacketCodec","iterations":5,"amount":9000,"passes":16,"checksum":3532522394},
     {"name":"Core::Net::Http1Parser","checksum":1620299150,"iterations":10,"amount":4096,"passes":16},
+    {"name":"Core::Net::Http2FrameHpack","iterations":6,"amount":32000,"passes":32,"checksum":1451844703},
+    {"name":"Core::Net::UriParser","iterations":4,"amount":180000,"checksum":134460248},
+    {"name":"Core::OOP::DiamondDispatch","iterations":12,"amount":800000,"checksum":3124796677},
     {"name":"Core::OS::MemoryAllocator","iterations":7,"arena_size":5000000,"num_ops":1400000,"num_slots":50000,"checksum":1476963392},
     {"name":"Core::OS::OSScheduler","iterations":13,"processes":7000,"quantum":16,"checksum":3386232015},
     {"name":"Core::OS::PageReplacement","iterations":130,"frames":1000,"pages":15000,"trace_length":100000,"checksum":4143039816},
+    {"name":"Core::Parsing::BitfieldPacketDecoder","iterations":9,"amount":7500000,"checksum":4174268960},
     {"name":"Core::Parsing::EarleyParser","iterations":2,"num_sentences":8000,"max_len":38,"checksum":785926532},
     {"name":"Core::Parsing::LRParser","iterations":3,"num_expressions":1300,"expr_depth":10,"checksum":487954326},
     {"name":"Core::Parsing::PrattParser","iterations":2,"num_expressions":5400,"expr_depth":11,"checksum":3843439463},
@@ -53836,7 +65367,6 @@ int main(int argc, char *argv[]) {
     {"name":"Core::Render::ConnectedComponents","iterations":6,"width":2900,"height":2900,"checksum":1022322820},
     {"name":"Core::Render::ImageHistogram","iterations":5,"width":2024,"height":2024,"checksum":3379792816},
     {"name":"Core::Render::IsoDepthSort","iterations":15,"amount":10000,"checksum":89982432},
-    {"name":"Core::Render::IsoPainterSort","iterations":19,"amount":10000,"checksum":4157953492},
     {"name":"Core::Render::IsoRaycast","iterations":6,"amount":10000,"checksum":3846176768},
     {"name":"Core::Render::IsoRenderer","iterations":8,"amount":120,"checksum":736186330},
     {"name":"Core::Render::IsoTileRaster","iterations":7,"amount":220,"checksum":1621745288},
@@ -53876,11 +65406,18 @@ int main(int argc, char *argv[]) {
     {"name":"Core::Strings::Manacher","iterations":24,"n":1000000,"checksum":32475016},
     {"name":"Core::Strings::MyersBitapFuzzy","checksum":3668339987,"iterations":3,"amount":65536,"patterns":32,"passes":12},
     {"name":"Core::Strings::PalindromicTree","iterations":220,"n":100000,"checksum":28496160},
+    {"name":"Core::Strings::ShortStringSSO","iterations":5,"amount":150000,"checksum":1300905},
     {"name":"Core::Strings::SubstringOccurrences","iterations":24,"n":100000,"checksum":2562446528},
     {"name":"Core::Strings::SuffixArrayLCP","iterations":15,"n":100000,"checksum":4096194094},
     {"name":"Core::Strings::ZFunction","iterations":29,"n":16384,"queries":256,"checksum":612272},
     {"name":"Core::VM::RegisterBytecodeVM","checksum":3876264028,"iterations":9,"amount":4096,"passes":96},
     {"name":"Core::VM::StackBytecodeVM","checksum":3769683617,"iterations":7,"amount":3500,"passes":70},
+    {"name":"Core::Web::CssSelectorCascade","iterations":4,"nodes":13500,"rules":850,"checksum":4105243295},
+    {"name":"Core::Web::DomPaintCompositor","iterations":4,"width":1920,"height":1080,"nodes":30500,"checksum":1622598061},
+    {"name":"Core::Web::FlexBlockLayout","iterations":84,"nodes":200000,"width":1920,"checksum":1815160376},
+    {"name":"Core::Web::HtmlEntityDecoder","iterations":6,"bytes":1048576,"repeats":12,"checksum":1288564249},
+    {"name":"Core::Web::HtmlTokenizer","iterations":5,"bytes":2097152,"repeats":16,"checksum":1551795234},
+    {"name":"Core::Web::HtmlTreeBuilder","iterations":7,"tokens":4500000,"checksum":3110459010},
     {"name":"LA2::Alg::BSearch","checksum":1283476352,"amount":1000000,"queries":100000,"iterations":52},
     {"name":"LA2::Alg::BitCount","checksum":3229996333,"amount":5000000,"iterations":16},
     {"name":"LA2::Alg::CountDistinct","checksum":559872,"iterations":3,"amount":5000000},
@@ -53990,7 +65527,11 @@ int main(int argc, char *argv[]) {
 
   static std::string fast_config = R"(
 [
+    {"name":"Core::Abstractions::IteratorAdaptorPipeline","iterations":2,"amount":200,"checksum":4217279648},
+    {"name":"Core::Abstractions::RawBaseline","iterations":2,"amount":500,"checksum":928229899},
+    {"name":"Core::Abstractions::ZeroCostLayers","iterations":2,"amount":500,"checksum":928229899},
     {"name":"Core::Algorithms::BloomFilter","iterations":2,"items":10,"queries":3,"bits":64,"checksum":1},
+    {"name":"Core::Algorithms::BranchlessFilter","iterations":2,"amount":200,"checksum":504525},
     {"name":"Core::Algorithms::CYKParser","iterations":2,"amount":10,"checksum":3},
     {"name":"Core::Algorithms::ConvexHullTrick","iterations":2,"n":10,"queries":10,"checksum":3879473361},
     {"name":"Core::Algorithms::GeneticAlgorithm","iterations":2,"pop_size":32,"dimensions":8,"generations":20,"checksum":1369044628},
@@ -54018,8 +65559,10 @@ int main(int argc, char *argv[]) {
     {"name":"Core::Coding::ReedSolomonGF256","checksum":3921624998,"iterations":2,"amount":6,"passes":2},
     {"name":"Core::Compiler::RegisterAllocation","iterations":2,"amount":10,"checksum":3970047452},
     {"name":"Core::Compression::LZ4Block","checksum":4265911093,"iterations":2,"amount":4096,"passes":4},
+    {"name":"Core::Concurrency::ContendedSharedMap","iterations":2,"threads":8,"ops":600,"checksum":2862311799},
     {"name":"Core::Concurrency::FalseSharingPacked","checksum":873346602,"iterations":2,"amount":16000},
     {"name":"Core::Concurrency::FalseSharingPadded","checksum":873346602,"iterations":2,"amount":16000},
+    {"name":"Core::Concurrency::LockFreeCasRing","iterations":2,"amount":400,"checksum":4076283234},
     {"name":"Core::Concurrency::ParallelMergeSort","checksum":1486324754,"iterations":2,"amount":16000},
     {"name":"Core::Concurrency::SPSCQueue","checksum":487769953,"iterations":2,"amount":160},
     {"name":"Core::Concurrency::WorkStealingDeque","checksum":4063811720,"iterations":2,"amount":25},
@@ -54053,19 +65596,35 @@ int main(int argc, char *argv[]) {
     {"name":"Core::Database::RoaringBitmapOps","checksum":1438857,"iterations":2,"n":892,"queries":16},
     {"name":"Core::Distributed::RaftConsensus","iterations":2,"nodes":5,"ticks":10,"checksum":3236097351},
     {"name":"Core::Document::PdfDocumentEngine","checksum":3626417513,"iterations":2,"amount":12,"passes":2},
+    {"name":"Core::Doom::BspTraversalClip","iterations":2,"views":18,"checksum":733434324},
+    {"name":"Core::Doom::ColumnSpanRaster","iterations":2,"frames":12,"checksum":64048342},
+    {"name":"Core::Doom::SectorSightPhysics","iterations":2,"mobjs":8,"ticks":12,"checksum":620145848},
+    {"name":"Core::Doom::WadPatchBlitter","iterations":2,"sprites":11,"frames":2,"checksum":3275075739},
     {"name":"Core::ECS::EntityAoS","checksum":1258348310,"iterations":2,"amount":4096,"passes":4},
     {"name":"Core::ECS::EntitySoA","checksum":1258348310,"iterations":2,"amount":4096,"passes":4},
+    {"name":"Core::Emulation::NesEmulator","iterations":2,"frames":2,"checksum":3105167954},
+    {"name":"Core::Encoding::BinaryStructPackUnpack","iterations":2,"amount":200,"checksum":2285807262},
     {"name":"Core::Encoding::ProtobufWire","checksum":2715591093,"iterations":2,"amount":32,"passes":2},
     {"name":"Core::Encoding::QRCodeGen","iterations":2,"num_codes":2,"version":2,"checksum":4260033572},
     {"name":"Core::Encoding::QRCodeParser","iterations":2,"num_codes":2,"version":2,"checksum":2116826302},
     {"name":"Core::Encoding::ZstdFseLite","checksum":3119343401,"iterations":2,"amount":16,"passes":2},
+    {"name":"Core::Errors::ExpectedResultChain","iterations":2,"amount":500,"checksum":1374107257},
+    {"name":"Core::Exceptions::ErrorsDeepRAII","iterations":2,"amount":500,"checksum":1374107257},
     {"name":"Core::Games::AntBridge","checksum":28524,"iterations":2,"grid_size":10,"ants":10,"ticks":10},
+    {"name":"Core::Games::BitboardCheckers","iterations":2,"depth":2,"checksum":8492275},
     {"name":"Core::Games::Blackjack","iterations":2,"amount":10,"checksum":5},
+    {"name":"Core::Games::CardDeckbuilderSim","iterations":2,"encounters":16,"turns":12,"checksum":27086},
     {"name":"Core::Games::ConnectFour","iterations":2,"checksum":3},
     {"name":"Core::Games::DumbSnake","checksum":15,"iterations":2,"grid_size":10,"ticks":10},
     {"name":"Core::Games::Durak","iterations":2,"amount":10,"checksum":1226},
+    {"name":"Core::Games::FactorioBeltSim","iterations":2,"belts":16,"ticks":20,"checksum":1565622472},
+    {"name":"Core::Games::FallingSand","iterations":2,"width":32,"height":32,"ticks":4,"checksum":1565087456},
+    {"name":"Core::Games::FovShadowcasting","iterations":2,"grid_size":32,"sources":12,"radius":16,"checksum":1597409138},
     {"name":"Core::Games::GameOfLifeFlat","iterations":2,"w":10,"h":10,"checksum":112},
+    {"name":"Core::Games::JumpPointSearch","iterations":2,"grid_size":32,"queries":30,"checksum":504715686},
     {"name":"Core::Games::LightsOut","iterations":2,"w":5,"h":5,"checksum":3003156},
+    {"name":"Core::Games::MarchingSquares","iterations":2,"grid_size":16,"threshold":12,"checksum":406275209},
+    {"name":"Core::Games::Match3CascadeSolver","iterations":2,"w":4,"h":4,"moves":12,"checksum":189},
     {"name":"Core::Games::MicroChess","iterations":2,"board_size":8,"depth":3,"checksum":66436},
     {"name":"Core::Games::MicroGo","iterations":2,"size":9,"checksum":78},
     {"name":"Core::Games::Minesweeper","iterations":2,"w":20,"h":20,"checksum":532},
@@ -54074,6 +65633,9 @@ int main(int argc, char *argv[]) {
     {"name":"Core::Games::PokerEval","iterations":2,"amount":10,"checksum":41921238},
     {"name":"Core::Games::PrisonersDilemma","iterations":2,"rounds":6,"strategies":3,"checksum":738},
     {"name":"Core::Games::Reversi","iterations":2,"depth":3,"checksum":65580},
+    {"name":"Core::Games::RhythmJudgeReplay","iterations":2,"notes":50,"checksum":87434651},
+    {"name":"Core::Games::RoguelikeTurnSim","iterations":2,"w":8,"h":8,"turns":12,"monsters":2,"checksum":13136},
+    {"name":"Core::Games::RtsLockstepSim","iterations":2,"units":20,"ticks":12,"checksum":240735},
     {"name":"Core::Games::SmartSnake","checksum":15,"iterations":2,"grid_size":10,"ticks":10},
     {"name":"Core::Games::Sokoban","iterations":2,"w":4,"h":4,"checksum":6},
     {"name":"Core::Games::SolitaireKlondike","iterations":2,"amount":10,"checksum":173},
@@ -54081,7 +65643,9 @@ int main(int argc, char *argv[]) {
     {"name":"Core::Games::SudokuSolve1","iterations":2,"checksum":3},
     {"name":"Core::Games::SudokuSolve2","iterations":2,"checksum":3},
     {"name":"Core::Games::TetrisAI","iterations":2,"w":10,"h":20,"checksum":980459212},
+    {"name":"Core::Games::VoxelMeshGreedy","iterations":2,"chunks":8,"checksum":1995834675},
     {"name":"Core::Games::WarGame","iterations":2,"amount":10,"checksum":15},
+    {"name":"Core::Games::WaveFunctionCollapse","iterations":2,"grid_size":8,"checksum":1397937627},
     {"name":"Core::Geometry::ClosestPair","iterations":2,"points":500,"checksum":1468740663},
     {"name":"Core::Geometry::DelaunayTriangulation","iterations":2,"points":150,"checksum":3126368762},
     {"name":"Core::Geometry::GJKCollision2D","checksum":4181210960,"iterations":2,"amount":32,"passes":3},
@@ -54097,6 +65661,10 @@ int main(int argc, char *argv[]) {
     {"name":"Core::Graph::StronglyConnectedComponents","iterations":2,"num_vertices":250,"avg_degree":4,"checksum":3152081885},
     {"name":"Core::Graph::TSP","iterations":2,"cities":10,"passes":1,"checksum":7509},
     {"name":"Core::Graph::TopologicalSort","iterations":2,"amount":10,"checksum":244},
+    {"name":"Core::HFT::FixFastWireCodec","iterations":2,"amount":4,"passes":2,"checksum":1623718079},
+    {"name":"Core::HFT::ItchBookRebuild","iterations":2,"amount":80,"passes":4,"checksum":2801303501},
+    {"name":"Core::HFT::RingDisruptorBus","iterations":2,"amount":400,"checksum":3569569295},
+    {"name":"Core::HFT::VwapsSlidingRisk","iterations":2,"amount":300,"checksum":2512620161},
     {"name":"Core::Logic::CDCLSat","iterations":2,"vars":10,"clauses":20,"checksum":3},
     {"name":"Core::Logic::HornSAT","iterations":2,"vars":10,"rules":20,"checksum":8},
     {"name":"Core::Logic::ResolutionProver","iterations":2,"vars":4,"axioms":4,"checksum":453},
@@ -54128,10 +65696,20 @@ int main(int argc, char *argv[]) {
     {"name":"Core::Math::PolynomialRoots","iterations":2,"degree":10,"iters":10,"checksum":1788462044},
     {"name":"Core::Math::StatisticalMoments","iterations":2,"samples":1000,"window":16,"checksum":734725},
     {"name":"Core::Math::WaveletTransform","iterations":2,"width":16,"height":16,"levels":4,"checksum":4582730},
+    {"name":"Core::Media::JpegBlockCodec","iterations":2,"width":16,"height":16,"passes":4,"checksum":2492267542},
+    {"name":"Core::Media::MpegMotionCodec","iterations":2,"width":32,"height":12,"frames":2,"checksum":3249051630},
+    {"name":"Core::Media::PngFilterAdler","iterations":2,"width":32,"height":32,"passes":4,"checksum":447278101},
+    {"name":"Core::Memory::AliasRestrictKernel","iterations":2,"amount":500,"passes":2,"checksum":992457683},
+    {"name":"Core::Meta::VariantDispatchPipeline","iterations":2,"amount":250,"checksum":3573911454},
+    {"name":"Core::Net::DnsPacketCodec","iterations":2,"amount":40,"passes":2,"checksum":3636902332},
     {"name":"Core::Net::Http1Parser","checksum":1370263571,"iterations":2,"amount":40,"passes":2},
+    {"name":"Core::Net::Http2FrameHpack","iterations":2,"amount":20,"passes":2,"checksum":1360021679},
+    {"name":"Core::Net::UriParser","iterations":2,"amount":150,"checksum":1822852262},
+    {"name":"Core::OOP::DiamondDispatch","iterations":2,"amount":200,"checksum":534498454},
     {"name":"Core::OS::MemoryAllocator","iterations":2,"arena_size":1048,"num_ops":50,"num_slots":204,"checksum":3506829901},
     {"name":"Core::OS::OSScheduler","iterations":2,"processes":30,"quantum":4,"checksum":50015893},
     {"name":"Core::OS::PageReplacement","iterations":2,"frames":16,"pages":64,"trace_length":100,"checksum":17530257},
+    {"name":"Core::Parsing::BitfieldPacketDecoder","iterations":2,"amount":200,"checksum":2127232158},
     {"name":"Core::Parsing::EarleyParser","iterations":2,"num_sentences":80,"max_len":13,"checksum":2038140012},
     {"name":"Core::Parsing::LRParser","iterations":2,"num_expressions":30,"expr_depth":3,"checksum":1803585320},
     {"name":"Core::Parsing::PrattParser","iterations":2,"num_expressions":30,"expr_depth":4,"checksum":4004140336},
@@ -54144,7 +65722,6 @@ int main(int argc, char *argv[]) {
     {"name":"Core::Render::ConnectedComponents","iterations":2,"width":64,"height":1024,"checksum":630805757},
     {"name":"Core::Render::ImageHistogram","iterations":2,"width":64,"height":64,"checksum":268833362},
     {"name":"Core::Render::IsoDepthSort","iterations":2,"amount":10,"checksum":4294895104},
-    {"name":"Core::Render::IsoPainterSort","iterations":2,"amount":10,"checksum":545127},
     {"name":"Core::Render::IsoRaycast","iterations":2,"amount":10,"checksum":25741056},
     {"name":"Core::Render::IsoRenderer","iterations":2,"amount":10,"checksum":2985678551},
     {"name":"Core::Render::IsoTileRaster","iterations":2,"amount":10,"checksum":16822899},
@@ -54184,11 +65761,18 @@ int main(int argc, char *argv[]) {
     {"name":"Core::Strings::Manacher","iterations":2,"n":10,"checksum":30},
     {"name":"Core::Strings::MyersBitapFuzzy","checksum":2439267342,"iterations":2,"amount":64,"patterns":4,"passes":3},
     {"name":"Core::Strings::PalindromicTree","iterations":2,"n":10,"checksum":30},
+    {"name":"Core::Strings::ShortStringSSO","iterations":2,"amount":1000,"checksum":51000},
     {"name":"Core::Strings::SubstringOccurrences","iterations":2,"n":10,"checksum":165},
     {"name":"Core::Strings::SuffixArrayLCP","iterations":2,"n":10,"checksum":165},
     {"name":"Core::Strings::ZFunction","iterations":2,"n":10,"queries":10,"checksum":3},
     {"name":"Core::VM::RegisterBytecodeVM","checksum":1244503804,"iterations":2,"amount":126,"passes":4},
     {"name":"Core::VM::StackBytecodeVM","checksum":3455928948,"iterations":2,"amount":5,"passes":6},
+    {"name":"Core::Web::CssSelectorCascade","iterations":2,"nodes":40,"rules":6,"checksum":1833108771},
+    {"name":"Core::Web::DomPaintCompositor","iterations":2,"width":16,"height":16,"nodes":5,"checksum":3041653943},
+    {"name":"Core::Web::FlexBlockLayout","iterations":2,"nodes":40,"width":12,"checksum":2937553043},
+    {"name":"Core::Web::HtmlEntityDecoder","iterations":2,"bytes":262,"repeats":4,"checksum":3246643200},
+    {"name":"Core::Web::HtmlTokenizer","iterations":2,"bytes":262,"repeats":8,"checksum":3722177182},
+    {"name":"Core::Web::HtmlTreeBuilder","iterations":2,"tokens":120,"checksum":530643401},
     {"name":"LA2::Alg::BSearch","checksum":28800,"amount":100,"queries":100,"iterations":2},
     {"name":"LA2::Alg::BitCount","checksum":1206,"amount":10,"iterations":2},
     {"name":"LA2::Alg::CountDistinct","checksum":150,"iterations":2,"amount":50},

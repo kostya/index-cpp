@@ -7,8 +7,7 @@ RUN pacman -Syu --noconfirm && \
         wget \
         clang \
         lld \
-        ruby && \
-    pacman -Scc --noconfirm
+        ruby
 
 ENV CC=clang
 WORKDIR /opt
@@ -26,3 +25,4 @@ ENV PATH="/opt:${PATH}"
 ARG ftlc_version="0.4.28"
 RUN curl -L https://github.com/rysana-os/ftlc/releases/download/${ftlc_version}/ftlc-x64-linux > /usr/local/bin/ftlc \
 	&& chmod +x /usr/local/bin/ftlc
+
