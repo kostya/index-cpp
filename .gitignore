@@ -1,0 +1,10 @@
+index
+*.o
+/experiment/py
+/experiment/py2
+*.out
+.DS_Store
+*.png
+bin_*
+*.swp
+todo.txt
