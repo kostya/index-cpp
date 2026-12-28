@@ -1,3 +1,3 @@
 #!/bin/bash
 g++ -std=c++17 -w -ffp-contract=off index.cpp -lpthread -o ./bin_index_test
-PROFILE=false ./bin_index_test "$@"
+PROFILE=fast ./bin_index_test "$@"
