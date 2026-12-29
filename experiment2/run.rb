@@ -243,9 +243,9 @@ puts "| Compiler | Backend | Flags | Compile (s) | Compile Mem (MB) | Run (s) | 
 puts "|----------|---------|-------|-------------|------------------|---------|------------------|---------------|-------------|"
 
 results.each do |name, backend, flags, compile_time, compile_rss_kb, runtime, status, ok_tests, _failed|
-  ct = compile_time ? compile_time.round(4) : ""
+  ct = compile_time ? compile_time.round(1) : ""
   cm = compile_rss_kb ? format("%.1f", compile_rss_kb / 1024.0) : ""
-  rt = runtime ? runtime.round(4) : ""
+  rt = runtime ? runtime.round(1) : ""
 
   has_valid_tests = ok_tests && !ok_tests.empty? && !best_times.empty?
   geo  = has_valid_tests ? geomean_ratio(ok_tests, best_times) : nil
