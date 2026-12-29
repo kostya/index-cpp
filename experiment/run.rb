@@ -68,7 +68,7 @@ def run_one(image, flags)
     echo rawsize_start
     stat -c %s /tmp/index
     echo rawsize_end
-    /tmp/index
+    PROFILE=middle /tmp/index
     strip /tmp/index 2>/dev/null || true
     echo stripsize_start
     stat -c %s /tmp/index
