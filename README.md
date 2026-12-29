@@ -37,7 +37,7 @@ The file (index.cpp) serves three purposes at once:
 
 ### MIT License
 
-# Experiment: G++ and Clang++ performance over 10 years [results outdated].
+# Experiment: G++ and Clang++ performance over 10 years [results outdated since number of tests increased x7 times, will update it later].
 
 I measured runtime, compilation time, compilation RSS and binary size for `index.cpp` across G++ 7–16 and Clang++ 7–23, using the flags `-O0`, `-O1`, `-O2`, `-O3`, `-Os`, `-Oz`, and `-O3 -march=native`. Experiment date: 2026-10-30.
 
