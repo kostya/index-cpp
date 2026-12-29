@@ -42,6 +42,26 @@ def measure
   [elapsed, result]
 end
 
+def run_with_mem(cmd)
+  if File.executable?("/usr/bin/time")
+    wrapped = ["/usr/bin/time", "-f", "__MAX_RSS__:%M", *cmd]
+    stdout, stderr, status = Open3.capture3(*wrapped)
+    max_rss_kb = nil
+    cleaned_stderr = stderr.lines.reject do |line|
+      if (m = line.match(/^__MAX_RSS__:(\d+)/))
+        max_rss_kb = m[1].to_i
+        true
+      else
+        false
+      end
+    end.join
+    [stdout, cleaned_stderr, status, max_rss_kb]
+  else
+    stdout, stderr, status = Open3.capture3(*cmd)
+    [stdout, stderr, status, nil]
+  end
+end
+
 def parse_summary(output)
   m = output.match(/Summary:\s*([\d.]+)s/)
   m ? m[1].to_f : nil
@@ -53,9 +73,6 @@ def parse_errors(output)
 end
 
 def parse_tests(output)
-  # Matches both:
-  # [298/303/0] LA::Maze::Generator: OK in 0.003s
-  # [313/350/0] New5::Core::Games::MarchingSquares: ERR[actual=0, expected=1] in 0.001s
   re = /^\[(\d+)\/(\d+)\/(\d+)\]\s+(.+?):\s+(OK|ERR(?:\[[^\]]*\])?)\s+in\s+([\d.]+)s\s*$/
   ok_tests = {}
   failed_names = []
@@ -123,24 +140,27 @@ def compile_and_run(name, backend, flags, command, binary, linker_cmd = nil, obj
   FileUtils.rm_f(obj_file) if obj_file
 
   compile_time, result = measure do
-    res = Open3.capture3(*command)
+    res = run_with_mem(command)
     if res[2].success? && linker_cmd && obj_file && File.exist?(obj_file)
-      link_res = Open3.capture3(*linker_cmd)
-      [res[0] + link_res[0], res[1] + link_res[1], link_res[2]]
+      link_res = run_with_mem(linker_cmd)
+      peak_rss = [res[3], link_res[3]].compact.max
+      [res[0] + link_res[0], res[1] + link_res[1], link_res[2], peak_rss]
     else
       res
     end
   end
 
-  stdout, stderr, status = result
+  stdout, stderr, status, compile_rss_kb = result
+  compile_mem_mb = compile_rss_kb ? (compile_rss_kb / 1024.0).round(1) : nil
 
   unless status.success? && File.executable?(binary)
-    puts "COMPILE ERR"
+    mem_info = compile_mem_mb ? " (peak_mem=#{compile_mem_mb}MB)" : ""
+    puts "COMPILE ERR#{mem_info}"
 
     error = (stderr + stdout).strip
     puts "  #{error.lines.last(5).join}" unless error.empty?
 
-    return [name, backend, flag_label, compile_time, nil, "COMPILE ERR", {}, []]
+    return [name, backend, flag_label, compile_time, compile_rss_kb, nil, "COMPILE ERR", {}, []]
   end
 
   runtime, ok, output, ok_tests, failed_names = run_and_check(binary)
@@ -150,13 +170,16 @@ def compile_and_run(name, backend, flags, command, binary, linker_cmd = nil, obj
     errors = parse_errors(output) || failed_names.size
     errors > 0 ? "ERR[#{errors}/#{TESTS_NUMBER}]" : "ERR"
   end
-  puts "#{status_label} compile=#{compile_time.round(4)}s run=#{runtime&.round(4)}s (passed=#{ok_tests.size})"
+
+  mem_info = compile_mem_mb ? " mem=#{compile_mem_mb}MB" : ""
+  puts "#{status_label} compile=#{compile_time.round(4)}s#{mem_info} run=#{runtime&.round(4)}s (passed=#{ok_tests.size})"
 
   [
     name,
     backend,
     flag_label,
     compile_time,
+    compile_rss_kb,
     runtime,
     status_label,
     ok_tests,
@@ -164,7 +187,7 @@ def compile_and_run(name, backend, flags, command, binary, linker_cmd = nil, obj
   ]
 rescue StandardError => e
   puts "ERROR: #{e.message}"
-  [name, backend, flag_label, nil, nil, "ERROR", {}, []]
+  [name, backend, flag_label, nil, nil, nil, "ERROR", {}, []]
 ensure
   FileUtils.rm_f(binary)
   FileUtils.rm_f(obj_file) if obj_file
@@ -207,20 +230,21 @@ MATRIX.each do |compiler|
 end
 
 best = results
-  .select { |r| r[5] == "OK" && r[4] && !r[6].empty? }
-  .min_by { |r| r[4] }
+  .select { |r| r[6] == "OK" && r[5] && !r[7].empty? }
+  .min_by { |r| r[5] }
 
 best ||= results
-  .select { |r| r[4] && !r[6].empty? }
-  .max_by { |r| [r[6].size, -r[4]] }
+  .select { |r| r[5] && !r[7].empty? }
+  .max_by { |r| [r[7].size, -r[5]] }
 
-best_times = best ? best[6] : {}
+best_times = best ? best[7] : {}
 
-puts "| Compiler | Backend | Flags | Compile (s) | Run (s) | Geomean | Mean | Correctness |"
-puts "|----------|---------|-------|-------------|---------|---------|------|-------------|"
+puts "| Compiler | Backend | Flags | Compile (s) | Compile Mem (MB) | Run (s) | Geomean per test | Mean per test | Correctness |"
+puts "|----------|---------|-------|-------------|------------------|---------|------------------|---------------|-------------|"
 
-results.each do |name, backend, flags, compile_time, runtime, status, ok_tests, _failed|
+results.each do |name, backend, flags, compile_time, compile_rss_kb, runtime, status, ok_tests, _failed|
   ct = compile_time ? compile_time.round(4) : ""
+  cm = compile_rss_kb ? format("%.1f", compile_rss_kb / 1024.0) : ""
   rt = runtime ? runtime.round(4) : ""
 
   has_valid_tests = ok_tests && !ok_tests.empty? && !best_times.empty?
@@ -230,13 +254,13 @@ results.each do |name, backend, flags, compile_time, runtime, status, ok_tests, 
   geo_s  = geo  ? format("×%.3f", geo)  : ""
   mean_s = mean ? format("×%.3f", mean) : ""
 
-  puts "| #{name} | #{backend} | #{flags} | #{ct} | #{rt} | #{geo_s} | #{mean_s} | #{status} |"
+  puts "| #{name} | #{backend} | #{flags} | #{ct} | #{cm} | #{rt} | #{geo_s} | #{mean_s} | #{status} |"
 end
 
-any_failures = results.any? { |r| !r[7].empty? }
+any_failures = results.any? { |r| !r[8].empty? }
 if any_failures
   puts "\n### Failed Tests Breakdown"
-  results.each do |name, _backend, flags, _ct, _rt, status, _ok, failed_names|
+  results.each do |name, _backend, flags, _ct, _cm, _rt, status, _ok, failed_names|
     next if failed_names.empty?
     puts "- **#{name} #{flags}** (#{status}): #{failed_names.join(', ')}"
   end
@@ -244,10 +268,10 @@ end
 
 puts
 puts "Total configurations: #{results.size}"
-puts "Fully OK: #{results.count { |r| r[5] == 'OK' }}"
-puts "With ERR / Compile Fail: #{results.count { |r| r[5] != 'OK' }}"
+puts "Fully OK: #{results.count { |r| r[6] == 'OK' }}"
+puts "With ERR / Compile Fail: #{results.count { |r| r[6] != 'OK' }}"
 
 if best
   puts
-  puts "Baseline (×1.000): #{best[0]} #{best[1]} #{best[2]} (run=#{best[4].round(4)}s, passed=#{best[6].size}/#{TESTS_NUMBER})"
+  puts "Baseline (×1.000): #{best[0]} #{best[1]} #{best[2]} (run=#{best[5].round(4)}s, passed=#{best[7].size}/#{TESTS_NUMBER})"
 end
