@@ -53100,8 +53100,9 @@ private:
   };
 
   class MpmcRing {
-  private:
+  public:
     static constexpr std::size_t kCacheLine = 64;
+  private:
     std::vector<Cell> buffer;
     const std::size_t mask;
 
