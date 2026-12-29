@@ -4,7 +4,7 @@ require 'open3'
 require "json"
 
 COMPILERS = {
-  'gcc:7'                  => ['2017-05-02'],
+  # 'gcc:7'                  => ['2017-05-02'],
   'gcc:8'                  => ['2018-05-02'],
   'gcc:9'                  => ['2019-05-03'],
   'gcc:10'                 => ['2020-05-07'],
@@ -36,6 +36,7 @@ COMPILERS = {
 
 OPT_FLAGS = ["-O0", "-O1", "-O2", "-O3", "-Os", "-Oz", "-O3 -march=native"]
 SRC       = 'index.cpp'
+NUMBER = 350
 
 def clean_version(raw)
   return '' if raw.nil? || raw.empty?
@@ -116,7 +117,7 @@ def run_one(image, flags)
   m = summary_line.match(/Summary:\s*([\d.]+)s,\s*(\d+),\s*(\d+),\s*(\d+)/)
   return save["parse summary"] unless m
 
-  return save["errors #{summary_line}"] unless summary_line.include?("303, 303, 0")
+  return save["errors #{summary_line}"] unless summary_line.include?("#{NUMBER}, #{NUMBER}, 0")
 
   {
     version: clean_version(version),
