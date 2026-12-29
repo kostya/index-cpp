@@ -41,7 +41,7 @@
 //   front end, optimizer, and backend.
 // - **Runtime benchmark** - each task tuned to run for roughly a second, so the
 // total
-//   runtime is little more than 303 seconds on my hardware. (All parameters
+//   runtime is little more than 350 seconds on my hardware. (All parameters
 //   have been tuned with `G++ 16.2 -O3`).
 // - **Correctness verifier** - every task checks its result against a checksum.
 //   If any fails, the program exits with code 1.
