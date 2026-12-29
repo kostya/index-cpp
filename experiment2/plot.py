@@ -3,24 +3,24 @@ import matplotlib.ticker as mticker
 from matplotlib.lines import Line2D
 
 markdown = """
-| Compiler | Backend | Flags | Compile (s) | Run (s) | Correctness |
-|----------|---------|-------|-------------|---------|---------|
-| g++ | - | -O0 | 25.5662 | 2450.4244 | OK |
-| g++ | - | -O1 | 34.3081 | 403.6305 |  OK |
-| g++ | - | -O2 | 52.4318 | 345.2335 |  OK |
-| g++ | - | -O3 | 61.0737 | 320.5898 |  OK |
-| clang++ | LLVM | -O0 | 9.8911 | 2796.5048 |  OK |
-| clang++ | LLVM | -O1 | 19.7158 | 390.0867 |  OK |
-| clang++ | LLVM | -O2 | 24.5563 | 348.1854 |  OK |
-| clang++ | LLVM | -O3 | 25.6001 | 342.3653 |  OK |
-| cppgm | GM | -O0 | 3.3817 | 2082.7399 |  OK |
-| cppgm | GM | -O1 | 5.1604 | 424.3256 |  OK |
-| cppgm | GM | -O2 | 6.1522 | 399.5513 |  OK |
-| cppgm | GM | -O3 | 6.7499 | 367.8634 |  OK |
-| circle | - | -O0 | 4.036 | 2386.488 | OK |
-| circle | - | -O3 | 15.6562 | 355.5139 | OK |
-| ftlc | - | -O0 | 0.3992 | 1233.3822 |  ERR[1/303] |
-| ftlc | - | -O3 | 0.6313 | 357.4239 |   ERR[1/303] |
+| Compiler | Backend | Flags | Compile (s) | Compile Mem (MB) | Run (s) | Geomean per test | Mean per test | Correctness | 
+|----------|---------|-------|-------------|------------------|---------|------------------|---------------|-------------| 
+| g++ | - | -O0 | 31.5835 | 2356.3 | 3349.6149 | ×5.548 | ×7.732 | OK | 
+| g++ | - | -O1 | 41.8703 | 2508.4 | 466.358 | ×1.179 | ×1.259 | OK | 
+| g++ | - | -O2 | 64.1774 | 2546.9 | 399.0755 | ×1.056 | ×1.076 | OK | 
+| g++ | - | -O3 | 75.3284 | 2534.9 | 372.0447 | ×1.000 | ×1.000 | OK | 
+| clang++ | LLVM | -O0 | 12.0168 | 1089.6 | 3191.0836 | ×6.074 | ×8.593 | OK | 
+| clang++ | LLVM | -O1 | 23.9268 | 1110.3 | 449.0855 | ×1.114 | ×1.209 | OK | 
+| clang++ | LLVM | -O2 | 29.7314 | 1111.9 | 397.4719 | ×1.025 | ×1.068 | OK | 
+| clang++ | LLVM | -O3 | 31.1976 | 1111.3 | 390.3365 | ×1.007 | ×1.050 | OK | 
+| cppgm | GM | -O0 | 3.9814 | 937.8 | 2405.6425 | ×4.663 | ×6.470 | OK | 
+| cppgm | GM | -O1 | 6.0941 | 950.3 | 500.5449 | ×1.207 | ×1.350 | OK | 
+| cppgm | GM | -O2 | 7.3045 | 949.8 | 448.2263 | ×1.120 | ×1.209 | OK | 
+| cppgm | GM | -O3 | 7.9768 | 949.9 | 436.8439 | ×1.084 | ×1.177 | OK | 
+| circle | - | -O0 | 4.9734 | 1533.9 | 2405.4806 | ×4.615 | ×6.468 | OK | 
+| circle | - | -O3 | 19.0832 | 1584.6 | 405.0586 | ×1.039 | ×1.093 | OK | 
+| ftlc | - | -O0 | 0.4972 | 326.7 | 1452.0769 | ×2.836 | ×3.957 | ERR[1/350] | 
+| ftlc | - | -O3 | 0.737 | 403.7 | 408.7961 | ×0.972 | ×1.099 | ERR[1/350] | 
 """
 
 lines = markdown.strip().split('\n')
@@ -32,7 +32,7 @@ for line in lines[2:]:
     compiler, backend, flags_str = parts[0], parts[1], parts[2]
     try:
         compile_time = float(parts[3])
-        runtime = float(parts[4])
+        runtime = float(parts[5])
     except ValueError:
         continue
     label_parts = [compiler]
@@ -88,10 +88,9 @@ ax.set_yscale('log')
 
 ax.yaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f'{v:g}'))
 ax.yaxis.set_minor_formatter(mticker.NullFormatter())
-ax.yaxis.set_major_locator(mticker.FixedLocator([300, 325, 350, 375, 400, 500, 600, 700, 3000]))
-ax.set_ylim(300, 3000)
-
-ax.set_xlim(-1, 70)
+ax.yaxis.set_major_locator(mticker.FixedLocator([350, 375, 400, 425, 450, 500, 725, 1000, 2000, 3000]))
+ax.set_ylim(350, 3400)
+ax.set_xlim(-1, 77)
 
 PARETO_COLOR = '#F1C40F'
 ax.plot(px, py, linestyle='--', color=PARETO_COLOR,

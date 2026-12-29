@@ -117,36 +117,32 @@ Environment:
 - **RAM:** 78 GB DDR4-3200
 - **OS:** Linux arch 7.2.7
 - **Docker:** 29.8.1
-- **Date:** 27.12.2026
+- **Date:** 29.12.2026
 
 * [clang++](https://clang.llvm.org): `clang version 23.1.7`
 * [g++](https://gcc.gnu.org): `g++ (GCC) 16.2.1 20260810`
 * [cppgm](https://github.com/vishvananda/cppgm): `cppgm 0.13.12 (host configuration: g++)`
 * [circle](https://github.com/seanbaxter/circle): `Circle build 248`
-* [ftlc](https://github.com/rysana-os/ftlc): `ftlc 0.4.28 (x64-linux)`
+* [ftlc](https://github.com/rysana-os/ftlc): `ftlc 0.5.3 (x64-linux)`
 
-| Compiler | Backend | Flags | Compile (s) | Run (s) | Correctness |
-|----------|---------|-------|-------------|---------|---------|
-| g++ | - | -O0 | 25.5662 | 2450.4244 | OK |
-| g++ | - | -O1 | 34.3081 | 403.6305 |  OK |
-| g++ | - | -O2 | 52.4318 | 345.2335 |  OK |
-| g++ | - | -O3 | 61.0737 | 320.5898 |  OK |
-| clang++ | LLVM | -O0 | 9.8911 | 2796.5048 |  OK |
-| clang++ | LLVM | -O1 | 19.7158 | 390.0867 |  OK |
-| clang++ | LLVM | -O2 | 24.5563 | 348.1854 |  OK |
-| clang++ | LLVM | -O3 | 25.6001 | 342.3653 |  OK |
-| cppgm | GM | -O0 | 3.3817 | 2082.7399 |  OK |
-| cppgm | GM | -O1 | 5.1604 | 424.3256 |  OK |
-| cppgm | GM | -O2 | 6.1522 | 399.5513 |  OK |
-| cppgm | GM | -O3 | 6.7499 | 367.8634 |  OK |
-| circle | - | -O0 | 4.036 | 2386.488 | OK |
-| circle | - | -O1 | 14.8405 | 369.1874 | OK |
-| circle | - | -O2 | 14.6204 | 357.0794 | OK |
-| circle | - | -O3 | 15.6562 | 355.5139 | OK |
-| ftlc | - | -O0 | 0.3992 | 1233.3822 |  ERR[1/303] |
-| ftlc | - | -O1 | 0.6334 | 356.7952 |  ERR[1/303] |
-| ftlc | - | -O2 | 0.628 | 357.7395 |   ERR[1/303] |
-| ftlc | - | -O3 | 0.6313 | 357.4239 |   ERR[1/303] |
+| Compiler | Backend | Flags | Compile (s) | Compile Mem (MB) | Run (s) | Geomean per test | Mean per test | Correctness | 
+|----------|---------|-------|-------------|------------------|---------|------------------|---------------|-------------| 
+| g++ | - | -O0 | 31.5835 | 2356.3 | 3349.6149 | ×5.548 | ×7.732 | OK | 
+| g++ | - | -O1 | 41.8703 | 2508.4 | 466.358 | ×1.179 | ×1.259 | OK | 
+| g++ | - | -O2 | 64.1774 | 2546.9 | 399.0755 | ×1.056 | ×1.076 | OK | 
+| g++ | - | -O3 | 75.3284 | 2534.9 | 372.0447 | ×1.000 | ×1.000 | OK | 
+| clang++ | LLVM | -O0 | 12.0168 | 1089.6 | 3191.0836 | ×6.074 | ×8.593 | OK | 
+| clang++ | LLVM | -O1 | 23.9268 | 1110.3 | 449.0855 | ×1.114 | ×1.209 | OK | 
+| clang++ | LLVM | -O2 | 29.7314 | 1111.9 | 397.4719 | ×1.025 | ×1.068 | OK | 
+| clang++ | LLVM | -O3 | 31.1976 | 1111.3 | 390.3365 | ×1.007 | ×1.050 | OK | 
+| cppgm | GM | -O0 | 3.9814 | 937.8 | 2405.6425 | ×4.663 | ×6.470 | OK | 
+| cppgm | GM | -O1 | 6.0941 | 950.3 | 500.5449 | ×1.207 | ×1.350 | OK | 
+| cppgm | GM | -O2 | 7.3045 | 949.8 | 448.2263 | ×1.120 | ×1.209 | OK | 
+| cppgm | GM | -O3 | 7.9768 | 949.9 | 436.8439 | ×1.084 | ×1.177 | OK | 
+| circle | - | -O0 | 4.9734 | 1533.9 | 2405.4806 | ×4.615 | ×6.468 | OK | 
+| circle | - | -O3 | 19.0832 | 1584.6 | 405.0586 | ×1.039 | ×1.093 | OK | 
+| ftlc | - | -O0 | 0.4972 | 326.7 | 1452.0769 | ×2.836 | ×3.957 | ERR[1/350] | 
+| ftlc | - | -O3 | 0.737 | 403.7 | 408.7961 | ×0.972 | ×1.099 | ERR[1/350] | 
 
 ![plot](https://raw.githubusercontent.com/kostya/stuff/master/index-cpp/experiment2_plot1.png)
 
