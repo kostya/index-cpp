@@ -33,7 +33,7 @@ MATRIX = [
     flags: %w[-O0 -O3] # O2,O1 equal O3
   },
 ]
-TESTS_NUMBER = 303
+TESTS_NUMBER = 350
 
 def measure
   start = Process.clock_gettime(Process::CLOCK_MONOTONIC)
