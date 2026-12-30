@@ -65891,10 +65891,16 @@ int main(int argc, char *argv[]) {
       cfg_str != nullptr && cfg_str[0] != '\0') {
     std::string path = cfg_str;
     std::cout << "PROFILE=" << path << std::endl;
+
     std::ifstream file(path);
-    std::ostringstream buffer;
-    buffer << file.rdbuf();
-    config = buffer.str();
+    if (!file.is_open()) {
+      std::cerr << "ERROR: cannot open config file: " << path << std::endl;
+      return 1;
+    } else {
+      std::ostringstream buffer;
+      buffer << file.rdbuf();
+      config = buffer.str();
+    }
   } else {
     // std::string path = "test.js";
     // std::ifstream file(path);
