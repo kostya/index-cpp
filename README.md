@@ -123,7 +123,7 @@ Environment:
 * [g++](https://gcc.gnu.org): `g++ (GCC) 16.2.1 20260810`
 * [cppgm](https://github.com/vishvananda/cppgm): `cppgm 0.13.12 (host configuration: g++)`
 * [circle](https://github.com/seanbaxter/circle): `Circle build 248`
-* [ftlc](https://github.com/rysana-os/ftlc): `ftlc 0.5.3 (x64-linux)`
+* [ftlc](https://github.com/rysana-os/ftlc): `ftlc 0.5.5 (x64-linux)`
 
 | Compiler | Backend | Flags | Compile (s) | Compile Mem (MB) | Run (s) | Geomean per test | Mean per test | Correctness |
 |----------|---------|-------|-------------|------------------|---------|------------------|---------------|-------------|
