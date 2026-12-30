@@ -22,7 +22,7 @@ ENV PATH="/opt/cppgm/bin:${PATH}"
 RUN wget -qO- https://www.circle-lang.org/download/circle_linux_x86_64.tgz | tar -xz
 ENV PATH="/opt:${PATH}"
 
-ARG ftlc_version="0.5.3"
+ARG ftlc_version="0.5.5"
 RUN curl -L https://github.com/rysana-os/ftlc/releases/download/${ftlc_version}/ftlc-x64-linux > /usr/local/bin/ftlc \
 	&& chmod +x /usr/local/bin/ftlc
 
