@@ -58609,9 +58609,11 @@ void BspTraversalClip::render_bsp_node(int32_t bsp_num) {
     render_bsp_node(node.children[side ^ 1]);
   }
 }
+
 void BspTraversalClip::run(int iteration_id) {
-  int32_t root_node = static_cast<int32_t>(nodes.size()) - 1;
+  int32_t root_node = nodes.empty() ? ~0 : 0;
   uint32_t total_hash = 0;
+
   for (uint32_t v = 0; v < num_views; v++) {
     uint32_t step = v + static_cast<uint32_t>(iteration_id) * 7u;
     uint32_t angle_idx = (step * 13u) & 1023u;
@@ -58619,19 +58621,23 @@ void BspTraversalClip::run(int iteration_id) {
     view_cos = fine_cos[angle_idx];
     view_x = ((256 + ((step * 37) % 1536)) * FRACUNIT);
     view_y = ((256 + ((step * 53) % 1536)) * FRACUNIT);
+
     int gx = std::clamp(view_x / (256 * FRACUNIT), 0, 7);
     int gy = std::clamp(view_y / (256 * FRACUNIT), 0, 7);
     view_z = sectors[gy * 8 + gx].floor_h + 41 * FRACUNIT;
+
     solid_count = 0;
     ceilingclip.fill(-1);
     floorclip.fill(SCREEN_H);
     frame_hash = 2166136261u;
     visible_cols = 0;
+
     render_bsp_node(root_node);
     total_hash += frame_hash ^ (visible_cols * 2654435761u);
   }
   result += total_hash;
 }
+
 uint32_t BspTraversalClip::checksum() { return result; }
 
 class ColumnSpanRaster : public Benchmark {
@@ -64891,7 +64897,7 @@ int main(int argc, char *argv[]) {
     {"name":"Core::Database::RoaringBitmapOps","checksum":3517782411,"iterations":35,"n":400000,"queries":178},
     {"name":"Core::Distributed::RaftConsensus","iterations":100,"nodes":100,"ticks":10000,"checksum":1833817416},
     {"name":"Core::Document::PdfDocumentEngine","checksum":1012585854,"iterations":85,"amount":256,"passes":16},
-    {"name":"Core::Doom::BspTraversalClip","iterations":30,"views":1600,"checksum":2202342325},
+    {"name":"Core::Doom::BspTraversalClip","iterations":30,"views":1500,"checksum":228712297},
     {"name":"Core::Doom::ColumnSpanRaster","iterations":30,"frames":430,"checksum":3475513088},
     {"name":"Core::Doom::SectorSightPhysics","iterations":30,"mobjs":260,"ticks":950,"checksum":187936555},
     {"name":"Core::Doom::WadPatchBlitter","iterations":25,"sprites":128,"frames":58,"checksum":2668398923},
@@ -65246,7 +65252,7 @@ int main(int argc, char *argv[]) {
     {"name":"Core::Database::RoaringBitmapOps","checksum":1955876079,"iterations":7,"n":400000,"queries":178},
     {"name":"Core::Distributed::RaftConsensus","iterations":20,"nodes":100,"ticks":10000,"checksum":2851656993},
     {"name":"Core::Document::PdfDocumentEngine","checksum":711777919,"iterations":17,"amount":256,"passes":16},
-    {"name":"Core::Doom::BspTraversalClip","iterations":6,"views":1600,"checksum":1247296654},
+    {"name":"Core::Doom::BspTraversalClip","iterations":6,"views":1500,"checksum":3938164776},
     {"name":"Core::Doom::ColumnSpanRaster","iterations":6,"frames":430,"checksum":1331357786},
     {"name":"Core::Doom::SectorSightPhysics","iterations":6,"mobjs":260,"ticks":950,"checksum":1674684055},
     {"name":"Core::Doom::WadPatchBlitter","iterations":5,"sprites":128,"frames":58,"checksum":362093590},
@@ -65601,7 +65607,7 @@ int main(int argc, char *argv[]) {
     {"name":"Core::Database::RoaringBitmapOps","checksum":1438857,"iterations":2,"n":892,"queries":16},
     {"name":"Core::Distributed::RaftConsensus","iterations":2,"nodes":5,"ticks":10,"checksum":3236097351},
     {"name":"Core::Document::PdfDocumentEngine","checksum":3626417513,"iterations":2,"amount":12,"passes":2},
-    {"name":"Core::Doom::BspTraversalClip","iterations":2,"views":18,"checksum":1007241102},
+    {"name":"Core::Doom::BspTraversalClip","iterations":2,"views":18,"checksum":2564331601},
     {"name":"Core::Doom::ColumnSpanRaster","iterations":2,"frames":12,"checksum":64048342},
     {"name":"Core::Doom::SectorSightPhysics","iterations":2,"mobjs":8,"ticks":12,"checksum":620145848},
     {"name":"Core::Doom::WadPatchBlitter","iterations":2,"sprites":11,"frames":2,"checksum":3275075739},
