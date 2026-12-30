@@ -3,6 +3,9 @@ require "open3"
 
 SOURCE = "../index.cpp"
 LIBS = ["-lm", "-lpthread"]
+RUN_DIR = File.join("storage", Time.now.strftime("%Y-%m-%d_%H-%M-%S"))
+FileUtils.mkdir_p(RUN_DIR)
+
 MATRIX = [
   {
     name: "g++",
@@ -131,6 +134,13 @@ def run_and_check(binary)
   [runtime || elapsed, ok, output, ok_tests, failed_names]
 end
 
+def save_output(name, flags, content)
+  safe_name = name.gsub(/[^a-zA-Z0-9_-]/, "_")
+  safe_flags = flags.empty? ? "default" : flags.join("_").gsub(/[^a-zA-Z0-9_-]/, "")
+  filename = "#{safe_name}_#{safe_flags}.log"
+  File.write(File.join(RUN_DIR, filename), content)
+end
+
 def compile_and_run(name, backend, flags, command, binary, linker_cmd = nil, obj_file = nil)
   flag_label = flags.empty? ? "(default)" : flags.join(" ")
 
@@ -159,11 +169,14 @@ def compile_and_run(name, backend, flags, command, binary, linker_cmd = nil, obj
 
     error = (stderr + stdout).strip
     puts "  #{error.lines.last(5).join}" unless error.empty?
+    save_output(name, flags, "=== COMPILE ERROR ===\n#{error}\n")
 
     return [name, backend, flag_label, compile_time, compile_rss_kb, nil, "COMPILE ERR", {}, []]
   end
 
   runtime, ok, output, ok_tests, failed_names = run_and_check(binary)
+  save_output(name, flags, output)
+
   status_label = if ok
     "OK"
   else
@@ -208,6 +221,7 @@ def c_run(name, command_prefix, flags, backend = "-", linker = nil)
   end
 end
 
+puts "Saving outputs to: #{RUN_DIR}\n\n"
 results = []
 
 MATRIX.each do |compiler|
