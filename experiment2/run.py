@@ -265,7 +265,7 @@ def main():
     print("|----------|---------|-------|-------------|------------------|---------|------------------|---------------|-------------|")
 
     for name, backend, flags, compile_time, compile_rss_kb, runtime, status, ok_tests, _failed in results:
-        ct = str(round(compile_time, 1)) if compile_time is not None else ""
+        ct = str(round(compile_time, 2)) if compile_time is not None else ""
         cm = f"{compile_rss_kb / 1024.0:.1f}" if compile_rss_kb is not None else ""
         rt = str(round(runtime, 1)) if runtime is not None else ""
 
