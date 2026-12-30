@@ -16,7 +16,6 @@ def main():
 
     for index, name in enumerate(names):
         env = os.environ.copy()
-        env["CONFIG"] = "run.js"
 
         proc = subprocess.run(
             ["/usr/bin/time", "-v", "./bin_index", name],
