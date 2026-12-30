@@ -146,6 +146,8 @@ Environment:
 
 ![plot](https://raw.githubusercontent.com/kostya/stuff/master/index-cpp/experiment2_plot1.png)
 
+![plot](https://raw.githubusercontent.com/kostya/stuff/master/index-cpp/experiment2_butterfly.png)
+
 
 # Related
 
