@@ -1,5 +1,5 @@
-ruby run.rb
+python run.py
 mv history.js history1.js
-ruby run.rb 1
+python run.py 1
 mv history.js history2.js
-ruby merge.rb history1.js history2.js > merged.js
+python3 merge.py history1.js history2.js > merged.js

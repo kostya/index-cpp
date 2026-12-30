@@ -12,11 +12,11 @@ docker build -t index-cpp-experiment2 .
 
 ```
 docker run --rm -it -w /src/experiment2 -v `pwd`/..:/src index-cpp-experiment2
-ruby versions.rb
+python3 versions.py
 ```
 
 ### Run
 ```
 docker run --rm -it -w /src/experiment2 -v `pwd`/..:/src index-cpp-experiment2
-ruby run.rb
+python3 run.py
 ```

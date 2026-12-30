@@ -2,19 +2,19 @@ How to run experiment
 
 ### Run first run
 ```
-ruby run.rb
+python3 run.py
 mv history.js history1.js
 ```
 
 ### Run randomized run
 ```
-ruby run.rb 1
+python3 run.py 1
 mv history.js history2.js
 ```
 
 ### Merge results
 ```
-ruby merge.rb history1.js history2.js > merged.js
+python3 merge.py history1.js history2.js > merged.js
 ```
 
 ### Setup python env
