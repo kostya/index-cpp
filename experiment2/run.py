@@ -24,8 +24,8 @@ MATRIX = [
         "backend": "LLVM",
     },
     {
-        "name": "cppgm",
-        "command": ["cppgm"],
+        "name": "urustc",
+        "command": ["urc"],
         "flags": ["-O0", "-O1", "-O2", "-O3"],
         "backend": "GM",
     },

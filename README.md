@@ -111,6 +111,8 @@ The tested processor came out in 2019, but the effect of `-march=native` only st
 
 # Experiment2: Compare C++ compilers on index.cpp
 
+[Experiment 2](experiment2/README.md) now runs the GM tests with the `urc` C++ driver from [urustc 0.18.8](https://github.com/urustc/urustc/releases/tag/v0.18.8). The GM results below were measured with cppgm 0.13.12.
+
 Environment:
 
 - **CPU:** Ryzen 3800X

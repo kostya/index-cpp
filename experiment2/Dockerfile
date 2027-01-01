@@ -7,17 +7,22 @@ RUN pacman -Syu --noconfirm && \
         wget \
         clang \
         lld \
+        python \
         ruby
 
 ENV CC=clang
 WORKDIR /opt
 
-ARG gm_version="0.13.12"
-RUN mkdir -p /opt/cppgm && \
-    wget -qO- https://github.com/vishvananda/cppgm/releases/download/v${gm_version}/cppgm-v${gm_version}-linux-x86_64.tar.gz | \
-    tar -xz -C /opt/cppgm --strip-components=1
+ARG urustc_version="0.18.8"
+RUN archive="urustc-v${urustc_version}-linux-x86_64.tar.gz" && \
+    url="https://github.com/urustc/urustc/releases/download/v${urustc_version}" && \
+    wget -q "$url/$archive" "$url/SHA256SUMS" && \
+    awk -v file="$archive" '$2 == file' SHA256SUMS | sha256sum -c - && \
+    mkdir -p /opt/urustc && \
+    tar -xzf "$archive" -C /opt/urustc --strip-components=1 && \
+    rm "$archive" SHA256SUMS
 
-ENV PATH="/opt/cppgm/bin:${PATH}"
+ENV PATH="/opt/urustc/bin:${PATH}"
 
 RUN wget -qO- https://www.circle-lang.org/download/circle_linux_x86_64.tgz | tar -xz
 ENV PATH="/opt:${PATH}"

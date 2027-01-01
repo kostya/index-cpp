@@ -30,6 +30,7 @@ COMPILER_BASE_COLORS = {
     'g++':     '#E74C3C',
     'clang++': '#F39C12',
     'cppgm':   '#1ABC9C',
+    'urustc':  '#1ABC9C',
     'circle':  '#9B59B6',
     'ftlc':    '#3498DB',
 }
