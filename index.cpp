@@ -33921,8 +33921,12 @@ private:
     for (int32_t i = 0; i < pop_size; i++)
       order[static_cast<size_t>(i)] = i;
     std::sort(order.begin(), order.end(), [this](int32_t a, int32_t b) {
-      return fitness_arr[static_cast<size_t>(a)] >
-             fitness_arr[static_cast<size_t>(b)];
+      const int32_t fa = fitness_arr[static_cast<size_t>(a)];
+      const int32_t fb = fitness_arr[static_cast<size_t>(b)];
+      if (fa != fb) {
+        return fa > fb;
+      }
+      return a < b;
     });
 
     for (int32_t e = 0; e < elite; e++) {
@@ -65078,7 +65082,7 @@ int main(int argc, char *argv[]) {
     {"name":"LA2::Alg::BitCount","checksum":3435079584,"amount":5000000,"iterations":80},
     {"name":"LA2::Alg::CountDistinct","checksum":2519424,"iterations":15,"amount":5000000},
     {"name":"LA2::Alg::Errors","checksum":390306804,"amount":50000,"iterations":35},
-    {"name":"LA2::Alg::GeneticKnapsack","checksum":44411,"iterations":14,"population":512,"generations":256},
+    {"name":"LA2::Alg::GeneticKnapsack","checksum":44375,"iterations":14,"population":512,"generations":256},
     {"name":"LA2::Alg::HanoiLoop","checksum":327155634,"amount":22,"iterations":65},
     {"name":"LA2::Alg::HanoiRec","checksum":2919235497,"amount":25,"iterations":73},
     {"name":"LA2::Alg::Lz77","checksum":142970064,"iterations":14,"amount":70000},

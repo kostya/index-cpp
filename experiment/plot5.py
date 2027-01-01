@@ -8,7 +8,7 @@ import matplotlib.pyplot as plt
 
 INPUT_JSON = "merged.js"
 
-FLAGS = ["-O3", "-Ofast", "-O3 -march=native"]
+FLAGS = ["-O3", "-O3 -march=native"]
 
 COMPILER_COLORS = {
     "g++":   "#c0392b",
@@ -17,7 +17,6 @@ COMPILER_COLORS = {
 
 FLAG_STYLES = {
     "-O3":               {"linestyle": "-",  "marker": "o", "linewidth": 3.0, "alpha": 1.0,  "markersize": 7},
-    "-Ofast":            {"linestyle": "--", "marker": "s", "linewidth": 1.8, "alpha": 0.85, "markersize": 6},
     "-O3 -march=native": {"linestyle": ":",  "marker": "^", "linewidth": 1.8, "alpha": 0.85, "markersize": 6},
 }
 
@@ -130,7 +129,7 @@ def main():
     plot_combined(
         series_run,
         ylabel="Runtime (seconds)",
-        title="Runtime: -Ofast / -O3 -march=native vs -O3 (G++ and Clang++)",
+        title="Runtime: -O3 -march=native vs -O3 (G++ and Clang++)",
         output_path="plot5_runtime.png",
     )
 
@@ -139,7 +138,7 @@ def main():
     plot_combined(
         series_comp,
         ylabel="Compile time (seconds)",
-        title="Compile time: -Ofast / -O3 -march=native vs -O3 (G++ and Clang++)",
+        title="Compile time: -O3 -march=native vs -O3 (G++ and Clang++)",
         output_path="plot5_compile.png",
     )
 

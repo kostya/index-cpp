@@ -16,6 +16,10 @@ The file (index.cpp) serves three purposes at once:
     g++ -std=c++17 -w -O3 -ffp-contract=off index.cpp -lpthread -o ./index
     ./index
 
+### Run only tests filtered by mask
+  
+    ./index Json2
+
 ### Fast profile, to test only checksums, for CI
 
     PROFILE=fast ./index
@@ -37,9 +41,9 @@ The file (index.cpp) serves three purposes at once:
 
 ### MIT License
 
-# Experiment: G++ and Clang++ performance over 10 years [results outdated since number of tests increased x7 times, will update it later].
+# Experiment: G++ and Clang++ performance over 10 years.
 
-I measured runtime, compilation time, compilation RSS and binary size for `index.cpp` across G++ 7–16 and Clang++ 7–23, using the flags `-O0`, `-O1`, `-O2`, `-O3`, `-Os`, `-Oz`, and `-O3 -march=native`. Experiment date: 2026-10-30.
+I measured runtime, compilation time, compilation RSS and binary size for `index.cpp` across G++ 7–16 and Clang++ 8–23, using the flags `-O0`, `-O1`, `-O2`, `-O3`, `-Os`, `-Oz`, and `-O3 -march=native`. Runtime was measured in `PROFILE=middle`, because in slow mode it would take so long.
 
 Environment:
 
@@ -47,12 +51,13 @@ Environment:
 - **RAM:** 78 GB DDR4-3200
 - **OS:** Linux arch 7.2.7
 - **Docker:** 29.8.1
+- **Date:** 01.01.2026
 
 The benchmarks were executed in Docker, with images pulled from Docker Hub. This can introduce uncertainty into the results, since each image may contain its own version of glibc and other unknown factors. GCC builds used the official GCC images; Clang builds used images from teeks99.
 
 **G++:** 7.5.0, 8.5.0, 9.5.0, 10.5.0, 11.5.0, 12.5.0, 13.5.0, 14.4.0, 15.3.0, 16.2.0.
 
-**Clang++:** 7.1.0, 8.0.1, 9.0.0, 10.0.1, 11.1.0, 12.0.1, 13.0.1, 14.0.6, 15.0.7, 16.0.6, 17.0.6, 18.1.8, 19.1.7, 20.1.8, 21.1.8, 22.1.8, 23.1.4.
+**Clang++:** 8.0.1, 9.0.0, 10.0.1, 11.1.0, 12.0.1, 13.0.1, 14.0.6, 15.0.7, 16.0.6, 17.0.6, 18.1.8, 19.1.7, 20.1.8, 21.1.8, 22.1.8, 23.1.4.
 
 ### Results for `-O1`, `-O2`, `-O3`
 
@@ -63,12 +68,12 @@ The benchmarks were executed in Docker, with images pulled from Docker Hub. This
 Regarding the slowdown in G++ compile time (in `-O2`/`-O3` mode), it is clearly reproducible with two simple commands (using the official GCC images):
 
 ```
-docker run --rm -v `pwd`:/src -w /src gcc:7 bash -c 'time g++ -std=c++17 -w -O3 index.cpp -lpthread -o /tmp/index'
+docker run --rm -v `pwd`:/src -w /src gcc:7 bash -c 'time g++ -std=c++17 -w -O3 -ffp-contract=off index.cpp -lpthread -o /tmp/index'
 ```
 real  0m7.378s
 
 ```
-docker run --rm -v `pwd`:/src -w /src gcc:16 bash -c 'time g++ -std=c++17 -w -O3 index.cpp -lpthread -o /tmp/index'
+docker run --rm -v `pwd`:/src -w /src gcc:16 bash -c 'time g++ -std=c++17 -w -O3 -ffp-contract=off index.cpp -lpthread -o /tmp/index'
 ```
 real  0m10.184s
 
@@ -106,7 +111,7 @@ This is also correlated with the results for index-c: https://github.com/kostya/
 
 The tested processor came out in 2019, but the effect of `-march=native` only started to matter in 2022.
 
-* [reproduce script](https://github.com/kostya/index-cpp/blob/master/experiment/run.rb)
+* [reproduce script](https://github.com/kostya/index-cpp/blob/master/experiment/run.py)
 * [raw data](https://github.com/kostya/index-cpp/blob/master/experiment/merged.js)
 
 # Experiment2: Compare C++ compilers on index.cpp
@@ -117,32 +122,37 @@ Environment:
 - **RAM:** 78 GB DDR4-3200
 - **OS:** Linux arch 7.2.7
 - **Docker:** 29.8.1
-- **Date:** 30.12.2026
+- **Date:** 01.01.2026
 
 * [clang++](https://clang.llvm.org): `clang version 23.1.7`
 * [g++](https://gcc.gnu.org): `g++ (GCC) 16.2.1 20260810`
-* [cppgm](https://github.com/vishvananda/cppgm): `cppgm 0.13.12 (host configuration: g++)`
+* [urc](https://github.com/urustc/urustc): `urc 0.18.8 (host configuration: /usr/bin/g++)`
 * [circle](https://github.com/seanbaxter/circle): `Circle build 248`
-* [ftlc](https://github.com/rysana-os/ftlc): `ftlc 0.5.5 (x64-linux)`
+* [ftlc](https://github.com/rysana-os/ftlc): `ftlc 0.6.0 (x64-linux)`
+* [cwk](https://github.com/bonninr/clangwerk): `cwk 0.1.1 with Clang 23.1.8`
 
-| Compiler | Backend | Flags | Compile (s) | Compile Mem (MB) | Run (s) | Geomean per test | Mean per test | Correctness |
-|----------|---------|-------|-------------|------------------|---------|------------------|---------------|-------------|
-| g++ | - | -O0 | 28.51 | 2371.8 | 2828.2 | ×5.661 | ×7.819 | OK |
-| g++ | - | -O1 | 38.00 | 2521.6 | 455.3 | ×1.183 | ×1.265 | OK |
-| g++ | - | -O2 | 59.18 | 2556.5 | 388.5 | ×1.057 | ×1.077 | OK |
-| g++ | - | -O3 | 69.96 | 2544.5 | 361.6 | ×1.000 | ×1.000 | OK |
-| clang++ | LLVM | -O0 | 11.86 | 1084.2 | 3199.3 | ×6.226 | ×8.814 | OK |
-| clang++ | LLVM | -O1 | 23.56 | 1107.5 | 437.1 | ×1.111 | ×1.209 | OK |
-| clang++ | LLVM | -O2 | 29.39 | 1106.4 | 386.1 | ×1.024 | ×1.066 | OK |
-| clang++ | LLVM | -O3 | 30.92 | 1106.8 | 379.8 | ×1.006 | ×1.049 | OK |
-| cppgm | GM | -O0 | 3.67 | 942.7 | 2390.9 | ×4.766 | ×6.590 | OK |
-| cppgm | GM | -O1 | 5.80 | 957.5 | 490.0 | ×1.215 | ×1.358 | OK |
-| cppgm | GM | -O2 | 6.94 | 956.9 | 438.1 | ×1.123 | ×1.212 | OK |
-| cppgm | GM | -O3 | 7.63 | 954.0 | 426.0 | ×1.086 | ×1.178 | OK |
-| circle | - | -O0 | 4.28 | 1589.0 | 2368.2 | ×4.699 | ×6.521 | OK |
-| circle | - | -O3 | 18.04 | 1627.3 | 396.1 | ×1.044 | ×1.099 | OK |
-| ftlc | - | -O0 | 0.43 | 352.7 | 1466.3 | ×2.918 | ×4.090 | ERR[1/350] |
-| ftlc | - | -O3 | 0.65 | 445.1 | 394.3 | ×0.965 | ×1.091 | ERR[1/350] |
+| Compiler | Backend | Flags | Compile (s) | Compile Mem (MB) | Binary Size (KB) | Run (s) | Geomean per test | Correctness |
+|----------|---------|-------|-------------|------------------|------------------|---------|------------------|-------------|
+| G++ | - | -O0 | 28.46 | 2372.1 | 12905.7 | 2811.6 | ×5.644 | OK |
+| G++ | - | -O1 | 38.06 | 2521.9 | 2917.6 | 457.9 | ×1.185 | OK |
+| G++ | - | -O2 | 59.49 | 2556.9 | 3048.5 | 390.0 | ×1.060 | OK |
+| G++ | - | -O3 | 70.1 | 2545.0 | 3401.8 | 361.7 | ×1.000 | OK |
+| CLANG++ | LLVM | -O0 | 11.83 | 1090.0 | 11943.0 | 3191.7 | ×6.192 | OK |
+| CLANG++ | LLVM | -O1 | 23.55 | 1113.8 | 2887.5 | 439.7 | ×1.120 | OK |
+| CLANG++ | LLVM | -O2 | 29.44 | 1112.5 | 3072.6 | 387.1 | ×1.027 | OK |
+| CLANG++ | LLVM | -O3 | 30.86 | 1112.2 | 3240.2 | 382.5 | ×1.012 | OK |
+| URC | GM | -O0 | 3.66 | 984.1 | 13368.4 | 2431.1 | ×4.799 | OK |
+| URC | GM | -O1 | 5.22 | 962.5 | 3372.3 | 479.7 | ×1.200 | OK |
+| URC | GM | -O2 | 5.99 | 960.4 | 3280.2 | 414.5 | ×1.092 | OK |
+| URC | GM | -O3 | 7.13 | 960.8 | 3379.8 | 391.3 | ×1.043 | OK |
+| CIRCLE | - | -O0 | 4.16 | 1594.9 | 9117.1 | 2809.4 | ×4.684 | OK |
+| CIRCLE | - | -O3 | 17.97 | 1626.5 | 3053.7 | 396.2 | ×1.044 | OK |
+| FTLC | - | -O0 | 0.5 | 381.1 | 2498.0 | 1465.7 | ×2.911 | OK |
+| FTLC | - | -O3 | 0.75 | 460.6 | 2368.2 | 394.1 | ×0.965 | OK |
+| CWK | - | -O0 | 12.84 | 22.8 | 11932.7 | 3171.1 | ×6.122 | OK |
+| CWK | - | -O1 | 10.87 | 22.9 | 5512.8 | 459.2 | ×1.136 | OK |
+| CWK | - | -O2 | 11.21 | 23.3 | 5739.7 | 403.3 | ×1.044 | OK |
+| CWK | - | -O3 | 11.33 | 22.5 | 5929.5 | 395.7 | ×1.029 | OK |
 
 ![plot](https://raw.githubusercontent.com/kostya/stuff/master/index-cpp/experiment2_plot1.png)
 
@@ -153,4 +163,4 @@ Environment:
 
 * [index-c](https://github.com/kostya/index-c) - A single-file, self-contained stress test for C compilers and optimizers.
 * [LangArena](https://github.com/kostya/LangArena) - LangArena: Programming Language Evaluation Suite.
-
+* [My experiments with the FTLC Compiler](https://medium.com/@kostya27/my-experiments-with-the-ftlc-compiler-dd5efeeac19b)

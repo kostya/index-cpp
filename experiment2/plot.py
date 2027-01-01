@@ -5,33 +5,36 @@ import matplotlib.ticker as mticker
 from matplotlib.lines import Line2D
 
 markdown = """
-
-| Compiler | Backend | Flags | Compile (s) | Compile Mem (MB) | Run (s) | Geomean per test | Mean per test | Correctness |
-|----------|---------|-------|-------------|------------------|---------|------------------|---------------|-------------|
-| g++ | - | -O0 | 28.51 | 2371.8 | 2828.2 | ×5.661 | ×7.819 | OK |
-| g++ | - | -O1 | 38.00 | 2521.6 | 455.3 | ×1.183 | ×1.265 | OK |
-| g++ | - | -O2 | 59.18 | 2556.5 | 388.5 | ×1.057 | ×1.077 | OK |
-| g++ | - | -O3 | 69.96 | 2544.5 | 361.6 | ×1.000 | ×1.000 | OK |
-| clang++ | LLVM | -O0 | 11.86 | 1084.2 | 3199.3 | ×6.226 | ×8.814 | OK |
-| clang++ | LLVM | -O1 | 23.56 | 1107.5 | 437.1 | ×1.111 | ×1.209 | OK |
-| clang++ | LLVM | -O2 | 29.39 | 1106.4 | 386.1 | ×1.024 | ×1.066 | OK |
-| clang++ | LLVM | -O3 | 30.92 | 1106.8 | 379.8 | ×1.006 | ×1.049 | OK |
-| cppgm | GM | -O0 | 3.67 | 942.7 | 2390.9 | ×4.766 | ×6.590 | OK |
-| cppgm | GM | -O1 | 5.80 | 957.5 | 490.0 | ×1.215 | ×1.358 | OK |
-| cppgm | GM | -O2 | 6.94 | 956.9 | 438.1 | ×1.123 | ×1.212 | OK |
-| cppgm | GM | -O3 | 7.63 | 954.0 | 426.0 | ×1.086 | ×1.178 | OK |
-| circle | - | -O0 | 4.28 | 1589.0 | 2368.2 | ×4.699 | ×6.521 | OK |
-| circle | - | -O3 | 18.04 | 1627.3 | 396.1 | ×1.044 | ×1.099 | OK |
-| ftlc | - | -O0 | 0.43 | 352.7 | 1466.3 | ×2.918 | ×4.090 | ERR[1/350] |
-| ftlc | - | -O3 | 0.65 | 445.1 | 394.3 | ×0.965 | ×1.091 | ERR[1/350] |
+| Compiler | Backend | Flags | Compile (s) | Compile Mem (MB) | Binary Size (KB) | Run (s) | Geomean per test | Correctness |
+|----------|---------|-------|-------------|------------------|------------------|---------|------------------|-------------|
+| G++ | - | -O0 | 28.46 | 2372.1 | 12905.7 | 2811.6 | ×5.644 | OK |
+| G++ | - | -O1 | 38.06 | 2521.9 | 2917.6 | 457.9 | ×1.185 | OK |
+| G++ | - | -O2 | 59.49 | 2556.9 | 3048.5 | 390.0 | ×1.060 | OK |
+| G++ | - | -O3 | 70.1 | 2545.0 | 3401.8 | 361.7 | ×1.000 | OK |
+| CLANG++ | LLVM | -O0 | 11.83 | 1090.0 | 11943.0 | 3191.7 | ×6.192 | OK |
+| CLANG++ | LLVM | -O1 | 23.55 | 1113.8 | 2887.5 | 439.7 | ×1.120 | OK |
+| CLANG++ | LLVM | -O2 | 29.44 | 1112.5 | 3072.6 | 387.1 | ×1.027 | OK |
+| CLANG++ | LLVM | -O3 | 30.86 | 1112.2 | 3240.2 | 382.5 | ×1.012 | OK |
+| URC | GM | -O0 | 3.66 | 984.1 | 13368.4 | 2431.1 | ×4.799 | OK |
+| URC | GM | -O1 | 5.22 | 962.5 | 3372.3 | 479.7 | ×1.200 | OK |
+| URC | GM | -O2 | 5.99 | 960.4 | 3280.2 | 414.5 | ×1.092 | OK |
+| URC | GM | -O3 | 7.13 | 960.8 | 3379.8 | 391.3 | ×1.043 | OK |
+| CIRCLE | - | -O0 | 4.16 | 1594.9 | 9117.1 | 2809.4 | ×4.684 | OK |
+| CIRCLE | - | -O3 | 17.97 | 1626.5 | 3053.7 | 396.2 | ×1.044 | OK |
+| FTLC | - | -O0 | 0.5 | 381.1 | 2498.0 | 1465.7 | ×2.911 | OK |
+| FTLC | - | -O3 | 0.75 | 460.6 | 2368.2 | 394.1 | ×0.965 | OK |
+| CWK | - | -O0 | 12.84 | 22.8 | 11932.7 | 3171.1 | ×6.122 | OK |
+| CWK | - | -O1 | 10.87 | 22.9 | 5512.8 | 459.2 | ×1.136 | OK |
+| CWK | - | -O2 | 11.21 | 23.3 | 5739.7 | 403.3 | ×1.044 | OK |
+| CWK | - | -O3 | 11.33 | 22.5 | 5929.5 | 395.7 | ×1.029 | OK |
 """
 
 COMPILER_BASE_COLORS = {
-    'g++':     '#E74C3C',
-    'clang++': '#F39C12',
-    'cppgm':   '#1ABC9C',
-    'circle':  '#9B59B6',
-    'ftlc':    '#3498DB',
+    'G++':     '#E74C3C',
+    'CLANG++': '#F39C12',
+    'URC':   '#1ABC9C',
+    'CIRCLE':  '#9B59B6',
+    'FTLC':    '#3498DB',
 }
 FALLBACK_COLORS = ['#2ECC71', '#E84393', '#00CEC9', '#FD79A8', '#6C5CE7']
 
@@ -67,8 +70,8 @@ for line in lines[2:]:
     compiler, backend, flags_str = parts[0], parts[1], parts[2]
     try:
         compile_time = float(parts[3])
-        runtime = float(parts[5])
-        geomean = float(parts[6].lstrip('×x'))
+        runtime = float(parts[6])
+        geomean = float(parts[7].lstrip('×x'))
     except ValueError:
         continue
     correctness = parts[8]
@@ -118,8 +121,8 @@ for r in records:
 ax.set_yscale('log')
 ax.yaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f'{v:g}'))
 ax.yaxis.set_minor_formatter(mticker.NullFormatter())
-ax.yaxis.set_major_locator(mticker.FixedLocator([350, 375, 400, 425, 450, 500, 725, 1000, 2000, 3000]))
-ax.set_ylim(350, 3400)
+ax.yaxis.set_major_locator(mticker.FixedLocator([325, 350, 375, 400, 425, 450, 500, 725, 1000, 2000, 3000]))
+ax.set_ylim(300, 3400)
 ax.set_xlim(-1, 77)
 
 PARETO_COLOR = '#F1C40F'

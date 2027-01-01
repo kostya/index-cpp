@@ -6,9 +6,10 @@ import subprocess
 TOOLS = {
     "clang++": {"command": ["clang++", "--version"], "url": "https://clang.llvm.org"},
     "g++":     {"command": ["g++", "--version"],     "url": "https://gcc.gnu.org"},
-    "cppgm":   {"command": ["cppgm", "--version"],   "url": "https://github.com/vishvananda/cppgm"},
+    "urc":   {"command": ["urc", "--version"],   "url": "https://github.com/urustc/urustc"},
     "circle":  {"command": ["circle", "--version"],  "url": "https://github.com/seanbaxter/circle"},
     "ftlc":    {"command": ["ftlc", "--version"],    "url": "https://github.com/rysana-os/ftlc"},
+    "cwk":    {"command": ["cwk", "--version"],    "url": "https://github.com/bonninr/clangwerk"},
 }
 
 
