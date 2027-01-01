@@ -43,7 +43,7 @@ The file (index.cpp) serves three purposes at once:
 
 # Experiment: G++ and Clang++ performance over 10 years.
 
-I measured runtime, compilation time, compilation RSS and binary size for `index.cpp` across G++ 7–16 and Clang++ 8–23, using the flags `-O0`, `-O1`, `-O2`, `-O3`, `-Os`, `-Oz`, and `-O3 -march=native`. Runtime was measured in `PROFILE=middle`, because in slow mode it would take so long.
+I measured runtime, compilation time, compilation RSS and binary size for `index.cpp` across G++ 8–16 and Clang++ 7–23, using the flags `-O0`, `-O1`, `-O2`, `-O3`, `-Os`, `-Oz`, and `-O3 -march=native`. Runtime was measured in `PROFILE=middle`, because in slow mode it would take so long.
 
 Environment:
 
@@ -55,29 +55,15 @@ Environment:
 
 The benchmarks were executed in Docker, with images pulled from Docker Hub. This can introduce uncertainty into the results, since each image may contain its own version of glibc and other unknown factors. GCC builds used the official GCC images; Clang builds used images from teeks99.
 
-**G++:** 7.5.0, 8.5.0, 9.5.0, 10.5.0, 11.5.0, 12.5.0, 13.5.0, 14.4.0, 15.3.0, 16.2.0.
+**G++:** 8.5.0, 9.5.0, 10.5.0, 11.5.0, 12.5.0, 13.5.0, 14.4.0, 15.3.0, 16.2.0.
 
-**Clang++:** 8.0.1, 9.0.0, 10.0.1, 11.1.0, 12.0.1, 13.0.1, 14.0.6, 15.0.7, 16.0.6, 17.0.6, 18.1.8, 19.1.7, 20.1.8, 21.1.8, 22.1.8, 23.1.4.
+**Clang++:** 7.0.1, 8.0.1, 9.0.0, 10.0.1, 11.1.0, 12.0.1, 13.0.1, 14.0.6, 15.0.7, 16.0.6, 17.0.6, 18.1.8, 19.1.7, 20.1.8, 21.1.8, 22.1.8, 23.1.4.
 
 ### Results for `-O1`, `-O2`, `-O3`
 
 ![plot](https://raw.githubusercontent.com/kostya/stuff/master/index-cpp/plot1_runtime.png)
 
 ![plot](https://raw.githubusercontent.com/kostya/stuff/master/index-cpp/plot1_compile.png)
-
-Regarding the slowdown in G++ compile time (in `-O2`/`-O3` mode), it is clearly reproducible with two simple commands (using the official GCC images):
-
-```
-docker run --rm -v `pwd`:/src -w /src gcc:7 bash -c 'time g++ -std=c++17 -w -O3 -ffp-contract=off index.cpp -lpthread -o /tmp/index'
-```
-real  0m7.378s
-
-```
-docker run --rm -v `pwd`:/src -w /src gcc:16 bash -c 'time g++ -std=c++17 -w -O3 -ffp-contract=off index.cpp -lpthread -o /tmp/index'
-```
-real  0m10.184s
-
-This is also correlated with the results for index-c: https://github.com/kostya/index-c#results-for--o1--o2--o3
 
 ### Evolution plot for `-O2`
 
@@ -108,8 +94,6 @@ This is also correlated with the results for index-c: https://github.com/kostya/
 ![plot](https://raw.githubusercontent.com/kostya/stuff/master/index-cpp/plot5_runtime.png)
 
 ![plot](https://raw.githubusercontent.com/kostya/stuff/master/index-cpp/plot5_compile.png)
-
-The tested processor came out in 2019, but the effect of `-march=native` only started to matter in 2022.
 
 * [reproduce script](https://github.com/kostya/index-cpp/blob/master/experiment/run.py)
 * [raw data](https://github.com/kostya/index-cpp/blob/master/experiment/merged.js)
