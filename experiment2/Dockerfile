@@ -31,4 +31,4 @@ ARG ftlc_version="0.5.5"
 RUN curl -L https://github.com/rysana-os/ftlc/releases/download/${ftlc_version}/ftlc-x64-linux > /usr/local/bin/ftlc \
 	&& chmod +x /usr/local/bin/ftlc
 
-RUN pacman -S --noconfirm time
+RUN pacman -S --noconfirm time libatomic
