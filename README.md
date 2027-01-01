@@ -51,7 +51,7 @@ Environment:
 - **RAM:** 78 GB DDR4-3200
 - **OS:** Linux arch 7.2.7
 - **Docker:** 29.8.1
-- **Date:** 01.01.2026
+- **Date:** 01.01.2027
 
 The benchmarks were executed in Docker, with images pulled from Docker Hub. This can introduce uncertainty into the results, since each image may contain its own version of glibc and other unknown factors. GCC builds used the official GCC images; Clang builds used images from teeks99.
 
@@ -106,7 +106,7 @@ Environment:
 - **RAM:** 78 GB DDR4-3200
 - **OS:** Linux arch 7.2.7
 - **Docker:** 29.8.1
-- **Date:** 01.01.2026
+- **Date:** 01.01.2027
 
 * [clang++](https://clang.llvm.org): `clang version 23.1.7`
 * [g++](https://gcc.gnu.org): `g++ (GCC) 16.2.1 20260810`
